@@ -1,0 +1,171 @@
+plugin:
+  enabled: '<green>ChadTag enabled with title attribute bonuses.</green>'
+  disabled-by-config: '<yellow>ChadTag is disabled because enable is false. Restart the server after enabling it again.</yellow>'
+
+hook:
+  placeholderapi-missing: '<gray>PlaceholderAPI is not installed/enabled. GUI, commands and title bonuses remain available.</gray>'
+  placeholderapi-connected: '<green>PlaceholderAPI connected: registered %ctag_...% placeholders.</green>'
+  placeholderapi-conflict: '<yellow>Could not register ctag placeholders. Check whether another expansion uses the ctag identifier.</yellow>'
+
+common:
+  none: '<dark_gray>None</dark_gray>'
+  position:
+    prefix: Prefix
+    suffix: Suffix
+  slot:
+    prefix-display: Prefix display
+    prefix-attributes: Prefix attribute source
+    suffix-display: Suffix display
+    suffix-attributes: Suffix attribute source
+  mode:
+    display: Display only
+    attributes: Attributes only
+    both: Display and attributes
+  bonus:
+    flat: Fixed points
+    base_percent: Base value percentage (%)
+    total_percent: Percentage after equipment (%)
+  unlock:
+    locked: '<red>Locked</red>'
+    grant: '<green>Unlocked by permanent grant</green>'
+    permission: '<green>Unlocked by permission</green>'
+    both: '<green>Unlocked by grant and permission</green>'
+    disabled: '<dark_gray>Disabled</dark_gray>'
+  attribute-state:
+    active: '<green>Applied</green>'
+    limited: '<yellow>Limited by ChadTag caps</yellow>'
+    native_limit: '<yellow>Limited by the game attribute range</yellow>'
+    blocked: '<red>External multipliers prevent this bonus</red>'
+    unsupported: '<dark_gray>Attribute unavailable on this player</dark_gray>'
+    error: '<red>Calculation failed; check the console</red>'
+
+command:
+  info: '<gold>ChadTag {version}</gold> <gray>| {count} definitions loaded</gray>'
+  usage: '<yellow>Use /ctag help to see the commands.</yellow>'
+  no-permission: '<red>You do not have permission to use this command.</red>'
+  player-only: '<red>This command requires an online player. Console can use /ctag status <player|uuid>.</red>'
+  storage-error: '<red>Player data could not be read or saved. This operation was not confirmed. Check the server console; unreadable files are not overwritten.</red>'
+  position-invalid: '<red>Position must be prefix or suffix.</red>'
+  mode-invalid: '<red>Mode must be display, attributes or both.</red>'
+  page-invalid: '<red>Enter a valid page number from the list.</red>'
+  id-invalid: '<red>Use a lowercase tag ID with letters, digits, _ or - (maximum 64 characters).</red>'
+  player-unknown: '<red>Player {player} is not online or cached. Use the full UUID for an uncached player.</red>'
+  tag-unknown: '<red>Unknown tag: {id}.</red>'
+  locked: '<red>This tag is locked or disabled.</red>'
+  no-attributes: '<red>This tag has no attributes. Use display mode.</red>'
+  list-header: '<gold>Tag collection — page {page}/{pages}</gold>'
+  list-entry: '<gray>{id} | {name} | {position} | {state}</gray>'
+  list-empty: '<gray>No enabled tags match this category.</gray>'
+  view-header: '<gold>{name}</gold> <gray>({id}, {position})</gray> {display}'
+  unlock-hint: '<gray>How to unlock: <white>{hint}</white></gray>'
+  unlock-state: '<gray>State: {state}</gray>'
+  attribute-entry: '<gray>{attribute}: <white>{value}</white> | {mode}</gray>'
+  attributes-hint: '<gray>Use /ctag attributes to inspect actual title bonuses.</gray>'
+  attributes-online-only: '<red>Actual attributes can only be inspected for an online player.</red>'
+  attributes-header: '<gold>Title attributes for {player}</gold>'
+  attributes-empty: '<gray>No active attribute-source bonuses. Display selections do not grant attributes.</gray>'
+  attributes-result: '<gray>{attribute} | reference {reference} | requested {requested} | allowed {allowed} | applied {applied} | result {result} | {state}</gray>'
+  status-header: '<gold>ChadTag selections for {player}</gold>'
+  status-entry: '<gray>{slot}: <white>{value}</white></gray>'
+  offline-status: '<yellow>Offline saved selections shown. Permissions and validity are rechecked on login.</yellow>'
+  preview: '<gray>Display preview: </gray>{preview}'
+  equipped: '<green>Selected {name} ({id}) — {mode}.</green>'
+  cleared: '<green>The requested selection slots have been cleared and saved.</green>'
+  granted: '<green>Permanently granted {id} to {player}.</green>'
+  already-granted: '<yellow>{player} already has a permanent grant for {id}.</yellow>'
+  revoked: '<green>Removed the permanent grant for {id} from {player}. A remaining permission can still unlock it.</green>'
+  not-granted: '<yellow>{player} has no permanent grant for {id}. Permission access is managed by your permission plugin.</yellow>'
+  reload-success: '<green>ChadTag settings, tags and languages reloaded. Online selections revalidated.</green>'
+  reload-failed: '<red>Reload failed. Previous live settings were retained. Check the server console.</red>'
+  help:
+    colors: '<yellow>/ctag colors</yellow> <gray>— choose prefix-following or custom name colors.</gray>'
+    gui: '<yellow>/ctag or /ctag gui [prefix|suffix]</yellow> <gray>— open the tag collection and selection menu.</gray>'
+    browse: '<yellow>/ctag list [all|prefix|suffix] [page]</yellow> <gray>| /ctag view <id></gray>'
+    select: '<yellow>/ctag equip <id> <display|attributes|both></yellow>'
+    clear: '<yellow>/ctag clear <prefix|suffix> <display|attributes|both></yellow>'
+    status: '<yellow>/ctag status</yellow> <gray>— inspect all four selection slots and display preview.</gray>'
+    attributes: '<yellow>/ctag attributes</yellow> <gray>— inspect reference values, caps and actual bonuses.</gray>'
+    admin: '<yellow>Admin: /ctag grant|revoke <player|uuid> <id> | /ctag status|attributes <player|uuid> | /ctag reload</yellow>'
+
+gui:
+  namecolor:
+    open: '<gold>Name color</gold>'
+    open-hint: '<yellow>Follow the display prefix, or choose an unlocked custom color.</yellow>'
+    title: '<gold>Name color · {page}/{pages}</gold>'
+    prefix: '<gold>Follow prefix color</gold>'
+    prefix-hint: '<gray>Follow the last non-blank text color in the display prefix.</gray>'
+    custom: '<gold>Use custom color</gold>'
+    custom-hint: '<gray>Activate the saved color, or pick a swatch below.</gray>'
+    current-mode: '<gray>Current mode: <white>{mode}</white></gray>'
+    saved: '<gray>Will use: <white>{name}</white></gray>'
+    saved-mark: '<green>This color is saved.</green>'
+    pick: '<yellow>Click to select this color and activate custom mode.</yellow>'
+    locked: '<red>Custom name colors are locked. You can still follow your prefix.</red>'
+    empty: '<gray>No custom colors are available. Use prefix mode.</gray>'
+    applied: '<green>Name color saved. Display plugins update on their own refresh cycle.</green>'
+    mode:
+      prefix: Follow prefix color
+      custom: Custom color
+  title:
+    home: '<gold>ChadTag · My tags</gold>'
+    catalog: '<gold>{position} collection · {page}/{pages}</gold>'
+    mode: '<gold>Use mode · {name}</gold>'
+  home:
+    slot: '<gold>{slot}</gold>'
+    selected: '<gray>Selected: <white>{name}</white></gray>'
+    slot-hint: '<yellow>Click to browse tags for this side.</yellow>'
+    clear: '<red>Clear {slot}</red>'
+    clear-hint: '<gray>Only clears this slot; all other slots stay selected.</gray>'
+    nothing-to-clear: '<gray>This slot is already empty.</gray>'
+    attributes: '<gold>Current title bonuses</gold>'
+    attribute-entry: '<gray>{attribute}: bonus {applied}, total {result} | {state}</gray>'
+    no-attributes: '<gray>No title attribute bonuses are active.</gray>'
+    browse: '<gold>Browse {position} collection</gold>'
+    progress: '<gray>Unlocked <green>{unlocked}</green> / {total}</gray>'
+    browse-hint: '<yellow>Click to browse tags and choose a use mode.</yellow>'
+  catalog:
+    empty: '<gray>No matching tags</gray>'
+    empty-hint: '<gray>Change the filter or browse the other side.</gray>'
+    filter: '<gold>Filter: {filter}</gold>'
+    filter-next: '<yellow>Click to switch to: {filter}</yellow>'
+    switch: '<gold>Browse {position}</gold>'
+    current: '<gold>Current choices for this side</gold>'
+  filter:
+    all: All tags
+    unlocked: Unlocked
+    locked: Locked
+  mode:
+    option: '<gold>{mode}</gold>'
+    display-description: '<gray>Changes the appearance and keeps the existing attribute source.</gray>'
+    attributes-description: '<gray>Changes the attribute source and keeps the existing appearance.</gray>'
+    both-description: '<gray>Uses this tag for both appearance and attributes on this side.</gray>'
+    current-display: '<gray>Current display: <white>{name}</white></gray>'
+    current-attributes: '<gray>Current attribute source: <white>{name}</white></gray>'
+    next-display: '<green>Display after selection: <white>{name}</white></green>'
+    next-attributes: '<green>Attribute source after selection: <white>{name}</white></green>'
+    confirm: '<yellow>Click to confirm this use mode.</yellow>'
+    no-attributes: '<red>This cosmetic tag cannot provide attributes.</red>'
+  tag:
+    preview: '<gray>Appearance: {display}</gray>'
+    state: '<gray>State: {state}</gray>'
+    unlock: '<gray>How to unlock: <white>{hint}</white></gray>'
+    attributes: '<aqua>Available when used for attributes:</aqua>'
+    cosmetic: '<gray>Cosmetic tag with no attribute bonuses.</gray>'
+    selected: '<green>Selected for: {slot}</green>'
+    choose: '<yellow>Click to choose display, attributes or both.</yellow>'
+    locked: '<red>Locked. Click to view how to unlock.</red>'
+  bonus:
+    flat: '<gray> · {attribute}: <white>{value}</white></gray>'
+    base_percent: '<gray> · {attribute}: <white>{value}%</white> of base value</gray>'
+    total_percent: '<gray> · {attribute}: <white>{value}%</white> after equipment</gray>'
+  preview: '<gold>Current appearance preview</gold>'
+  preview-hint: '<gray>Uses the display titles and the current name color selection.</gray>'
+  refresh: '<yellow>Refresh menu</yellow>'
+  refresh-hint: '<gray>Refresh unlocks, current choices and attributes.</gray>'
+  previous: '<yellow>Previous page</yellow>'
+  next: '<yellow>Next page</yellow>'
+  home-button: '<yellow>Back to home</yellow>'
+  back: '<yellow>Back to collection</yellow>'
+  close: '<red>Close menu</red>'
+  player-unavailable: '<yellow>The tag menu is unavailable right now. Try again after respawning.</yellow>'
+  action-error: '<red>The menu action could not be completed. Check the console and try again.</red>'

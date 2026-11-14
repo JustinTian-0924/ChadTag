@@ -1,0 +1,109 @@
+package basementhost.randomchad.config;
+
+import basementhost.randomchad.model.ChadTagSettings;
+import basementhost.randomchad.model.AttributeLimit;
+import basementhost.randomchad.model.AttributeSettings;
+import basementhost.randomchad.model.NameColorSettings;
+import basementhost.randomchad.model.NameColorOption;
+import basementhost.randomchad.model.TagDefinition;
+import basementhost.randomchad.util.ConfigValues;
+import basementhost.randomchad.util.NameColorUtil;
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+public final class SettingsLoader {
+    private SettingsLoader() {
+    }
+
+    public static ChadTagSettings load(File file) throws IOException, InvalidConfigurationException {
+        YamlConfiguration config = new YamlConfiguration();
+        config.load(file);
+        return new ChadTagSettings(
+                ConfigValues.bool(config, "enable", true),
+                ConfigValues.text(config, "lang", "en_us.yml").trim(),
+                ConfigValues.integer(config, "permission-check-interval-ticks", 100, 20, 72000),
+                ConfigValues.integer(config, "autosave-interval-seconds", 60, 10, 3600) * 20,
+                loadAttributes(config),
+                loadNameColors(config)
+        );
+    }
+
+    private static NameColorSettings loadNameColors(YamlConfiguration config) {
+        NameColorSettings defaults = NameColorSettings.defaults();
+        if (!config.contains("name-color")) {
+            return defaults;
+        }
+        ConfigurationSection section = config.getConfigurationSection("name-color");
+        if (section == null || !Set.of("fallback", "palette").containsAll(section.getKeys(false))) {
+            throw new IllegalArgumentException("name-color requires a section with fallback and/or palette.");
+        }
+        var fallback = NameColorUtil.parse(ConfigValues.text(section, "fallback", "white"));
+        if (!section.contains("palette")) {
+            return new NameColorSettings(fallback, defaults.palette());
+        }
+        ConfigurationSection palette = section.getConfigurationSection("palette");
+        if (palette == null) {
+            throw new IllegalArgumentException("name-color.palette must be a section (use {} for no custom colors).");
+        }
+        Map<String, NameColorOption> options = new LinkedHashMap<>();
+        for (String id : palette.getKeys(false)) {
+            ConfigurationSection option = palette.getConfigurationSection(id);
+            if (!TagDefinition.isValidId(id) || option == null
+                    || !Set.of("name", "color", "icon").containsAll(option.getKeys(false))) {
+                throw new IllegalArgumentException("Invalid name color option: " + id);
+            }
+            Material icon = Material.matchMaterial(ConfigValues.text(option, "icon", "WHITE_DYE"));
+            options.put(id, new NameColorOption(id, ConfigValues.text(option, "name", id),
+                    NameColorUtil.parse(ConfigValues.text(option, "color", null)), icon));
+        }
+        return new NameColorSettings(fallback, options);
+    }
+
+    private static AttributeSettings loadAttributes(YamlConfiguration config) {
+        long refreshTicks = ConfigValues.integer(config, "attribute-refresh-interval-ticks", 5, 1, 200);
+        Map<NamespacedKey, AttributeLimit> limits = new HashMap<>();
+        // Older config files receive the same movement cap without being overwritten.
+        if (!config.contains("attribute-limits")) {
+            limits.put(NamespacedKey.minecraft("movement_speed"), AttributeLimit.movementDefault());
+            return new AttributeSettings(refreshTicks, limits);
+        }
+        ConfigurationSection section = config.getConfigurationSection("attribute-limits");
+        if (section == null) {
+            throw new IllegalArgumentException("attribute-limits must be a section; use {} to disable configured limits.");
+        }
+        Set<String> validKeys = Set.of("max-increase", "max-increase-percent", "max-decrease", "max-decrease-percent");
+        for (String name : section.getKeys(false)) {
+            NamespacedKey key = NamespacedKey.fromString(name);
+            ConfigurationSection entry = section.getConfigurationSection(name);
+            if (key == null || RegistryAccess.registryAccess().getRegistry(RegistryKey.ATTRIBUTE).get(key) == null
+                    || entry == null || !validKeys.containsAll(entry.getKeys(false)) || limits.containsKey(key)) {
+                throw new IllegalArgumentException("Invalid or duplicate attribute limit: " + name);
+            }
+            limits.put(key, new AttributeLimit(limit(entry, "max-increase"), limit(entry, "max-increase-percent"),
+                    limit(entry, "max-decrease"), limit(entry, "max-decrease-percent")));
+        }
+        return new AttributeSettings(refreshTicks, limits);
+    }
+
+    private static double limit(ConfigurationSection section, String key) {
+        if (!section.contains(key)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        if (!(section.get(key) instanceof Number number) || !Double.isFinite(number.doubleValue()) || number.doubleValue() < 0) {
+            throw new IllegalArgumentException("Attribute limit '" + key + "' must be a finite, non-negative number.");
+        }
+        return number.doubleValue();
+    }
+}

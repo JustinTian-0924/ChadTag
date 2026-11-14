@@ -1,0 +1,235 @@
+package basementhost.randomchad.manager;
+
+import basementhost.randomchad.model.PlayerTagData;
+import basementhost.randomchad.model.SelectionMode;
+import basementhost.randomchad.model.SelectionSlot;
+import basementhost.randomchad.model.TagDefinition;
+import basementhost.randomchad.model.TagPosition;
+import basementhost.randomchad.model.NameColorMode;
+import basementhost.randomchad.model.NameColorSelection;
+import basementhost.randomchad.model.NameColorSettings;
+import basementhost.randomchad.storage.PlayerDataStore;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.function.Consumer;
+
+// Access this manager on the server thread; permission checks use the current Bukkit permissions.
+public final class PlayerTagManager {
+    public static final String CUSTOM_NAME_COLOR_PERMISSION = "chadtag.namecolor.custom";
+    private final TagManager tags;
+    private final PlayerDataStore store;
+    private final Logger logger;
+    private final Map<UUID, PlayerTagData> cache = new HashMap<>();
+    private final Set<UUID> dirty = new HashSet<>();
+    private Consumer<Player> selectionListener = player -> { };
+    private NameColorSettings nameColors = NameColorSettings.defaults();
+
+    public PlayerTagManager(TagManager tags, PlayerDataStore store, Logger logger) {
+        this.tags = tags;
+        this.store = store;
+        this.logger = logger;
+    }
+
+    public PlayerTagData getData(OfflinePlayer player) throws IOException {
+        PlayerTagData data = cache.get(player.getUniqueId());
+        if (data == null) {
+            data = store.load(player.getUniqueId());
+            cache.put(player.getUniqueId(), data);
+        }
+        if (player.getName() != null && !player.getName().equals(data.lastName())) {
+            data = data.withName(player.getName());
+            cache.put(data.playerId(), data);
+            dirty.add(data.playerId());
+        }
+        return data;
+    }
+
+    public void setSelectionListener(Consumer<Player> listener) {
+        selectionListener = listener;
+    }
+
+    public void configureNameColors(NameColorSettings settings) {
+        nameColors = settings;
+    }
+
+    public void setNameColor(Player player, NameColorSelection selection) throws IOException {
+        if (selection.mode() == NameColorMode.CUSTOM) {
+            if (!player.hasPermission(CUSTOM_NAME_COLOR_PERMISSION)) {
+                throw new IllegalArgumentException("name-color-locked");
+            }
+            if (!nameColors.palette().containsKey(selection.colorId())) {
+                throw new IllegalArgumentException("name-color-unavailable");
+            }
+        }
+        commit(sanitized(player, getData(player)).withNameColor(selection));
+    }
+
+    public PlayerTagData getCachedData(UUID playerId) {
+        return cache.get(playerId);
+    }
+
+    public boolean isUnlocked(Player player, TagDefinition tag, PlayerTagData data) {
+        return tag.enabled() && (data.grants().contains(tag.id())
+                || (!tag.permission().isEmpty() && player.hasPermission(tag.permission())));
+    }
+
+    public String unlockSource(Player player, TagDefinition tag, PlayerTagData data) {
+        if (!tag.enabled()) {
+            return "disabled";
+        }
+        boolean grant = data.grants().contains(tag.id());
+        boolean permission = !tag.permission().isEmpty() && player.hasPermission(tag.permission());
+        if (grant && permission) {
+            return "both";
+        }
+        return grant ? "grant" : permission ? "permission" : "locked";
+    }
+
+    public boolean grant(OfflinePlayer player, TagDefinition tag) throws IOException {
+        PlayerTagData current = getData(player);
+        if (current.grants().contains(tag.id())) {
+            return false;
+        }
+        commit(current.withGrant(tag.id(), true));
+        return true;
+    }
+
+    public boolean revoke(OfflinePlayer player, String id) throws IOException {
+        PlayerTagData current = getData(player);
+        if (!current.grants().contains(id)) {
+            return false;
+        }
+        PlayerTagData updated = current.withGrant(id, false);
+        if (player.getPlayer() != null) {
+            updated = sanitized(player.getPlayer(), updated);
+        }
+        // Offline permission-based selections are rechecked when the player joins.
+        commit(updated);
+        return true;
+    }
+
+    public void equip(Player player, TagDefinition tag, SelectionMode mode) throws IOException {
+        PlayerTagData current = getData(player);
+        if (!isUnlocked(player, tag, current)) {
+            throw new IllegalArgumentException("locked");
+        }
+        if (mode.includesAttributes() && !tag.hasAttributes()) {
+            throw new IllegalArgumentException("no-attributes");
+        }
+        commit(sanitized(player, current).withSelection(tag.position(), mode, tag.id()));
+    }
+
+    public void clear(Player player, TagPosition position, SelectionMode mode) throws IOException {
+        commit(sanitized(player, getData(player)).withSelection(position, mode, null));
+    }
+
+    public PlayerTagData reconcile(Player player) throws IOException {
+        getData(player);
+        return reconcileCached(player);
+    }
+
+    public PlayerTagData reconcileCached(Player player) {
+        PlayerTagData current = cache.get(player.getUniqueId());
+        if (current == null) {
+            return null;
+        }
+        PlayerTagData updated = sanitized(player, current);
+        if (!updated.equals(current)) {
+            // Invalid selections stop being effective immediately, even if the disk is temporarily unavailable.
+            cache.put(updated.playerId(), updated);
+            dirty.add(updated.playerId());
+            selectionListener.accept(player);
+        }
+        return updated;
+    }
+
+    public void reconcileOnline() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!cache.containsKey(player.getUniqueId())) {
+                continue;
+            }
+            try {
+                reconcile(player);
+            } catch (IOException exception) {
+                logFailure(player.getUniqueId(), exception);
+            }
+        }
+    }
+
+    public void unload(Player player) {
+        if (!cache.containsKey(player.getUniqueId())) {
+            return;
+        }
+        try {
+            store.save(cache.get(player.getUniqueId()));
+            dirty.remove(player.getUniqueId());
+            cache.remove(player.getUniqueId());
+        } catch (IOException exception) {
+            // Retain unsaved data in memory so autosave can retry after the player leaves.
+            logFailure(player.getUniqueId(), exception);
+            dirty.add(player.getUniqueId());
+        }
+    }
+
+    public void saveDirty() {
+        for (UUID playerId : new ArrayList<>(dirty)) {
+            try {
+                commit(cache.get(playerId));
+            } catch (IOException exception) {
+                logFailure(playerId, exception);
+            }
+        }
+        cache.keySet().removeIf(id -> Bukkit.getPlayer(id) == null && !dirty.contains(id));
+    }
+
+    public void saveAll() {
+        dirty.addAll(cache.keySet());
+        saveDirty();
+    }
+
+    private PlayerTagData sanitized(Player player, PlayerTagData current) {
+        Map<SelectionSlot, String> valid = new EnumMap<>(SelectionSlot.class);
+        for (Map.Entry<SelectionSlot, String> entry : current.selections().entrySet()) {
+            TagDefinition tag = tags.find(entry.getValue());
+            SelectionSlot slot = entry.getKey();
+            if (tag != null && tag.position() == slot.position() && isUnlocked(player, tag, current)
+                    && (!slot.isAttributes() || tag.hasAttributes())) {
+                valid.put(slot, tag.id());
+            }
+        }
+        NameColorSelection selection = current.nameColor();
+        if (selection.mode() == NameColorMode.CUSTOM && (!player.hasPermission(CUSTOM_NAME_COLOR_PERMISSION)
+                || !nameColors.palette().containsKey(selection.colorId()))) {
+            // Retain the saved swatch, but do not automatically reactivate custom mode when permission returns.
+            selection = selection.followPrefix();
+        }
+        return current.withSelections(valid).withNameColor(selection);
+    }
+
+    private void commit(PlayerTagData data) throws IOException {
+        store.save(data);
+        PlayerTagData previous = cache.put(data.playerId(), data);
+        dirty.remove(data.playerId());
+        Player online = Bukkit.getPlayer(data.playerId());
+        if (online != null && (previous == null || !previous.selections().equals(data.selections())
+                || !previous.grants().equals(data.grants()) || !previous.nameColor().equals(data.nameColor()))) {
+            selectionListener.accept(online);
+        }
+    }
+
+    private void logFailure(UUID playerId, IOException exception) {
+        logger.log(Level.SEVERE, "Could not save/read ChadTag data for " + playerId + ". Data retained for retry.", exception);
+    }
+}

@@ -1,0 +1,401 @@
+package basementhost.randomchad.command;
+
+import basementhost.randomchad.ChadTag;
+import basementhost.randomchad.lang.LanguageManager;
+import basementhost.randomchad.manager.PlayerTagManager;
+import basementhost.randomchad.model.AttributeBonus;
+import basementhost.randomchad.model.AttributeReport;
+import basementhost.randomchad.model.PlayerTagData;
+import basementhost.randomchad.model.SelectionMode;
+import basementhost.randomchad.model.SelectionSlot;
+import basementhost.randomchad.model.TagDefinition;
+import basementhost.randomchad.model.TagPosition;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandExecutor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.entity.Player;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.logging.Level;
+
+public final class ChadTagCommand implements CommandExecutor, TabCompleter {
+    private static final String ADMIN = "chadtag.admin";
+    private static final int PAGE_SIZE = 8;
+    private final ChadTag plugin;
+
+    public ChadTagCommand(ChadTag plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!sender.hasPermission("chadtag.use")) {
+            send(sender, "command.no-permission");
+            return true;
+        }
+        try {
+            if (args.length == 0) {
+                if (sender instanceof Player player) {
+                    plugin.getGuiManager().openHome(player);
+                    return true;
+                }
+                send(sender, "command.info", Map.of("version", plugin.getPluginMeta().getVersion(),
+                        "count", Integer.toString(plugin.getTagManager().all().size())));
+                send(sender, "command.usage");
+                return true;
+            }
+            switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "help" -> help(sender, args);
+                case "gui" -> gui(sender, args);
+                case "colors" -> {
+                    arity(args, 1, 1);
+                    plugin.getGuiManager().openNameColors(player(sender));
+                }
+                case "list" -> list(sender, args);
+                case "view" -> view(sender, args);
+                case "status" -> status(sender, args);
+                case "attributes" -> attributes(sender, args);
+                case "equip" -> equip(sender, args);
+                case "clear" -> clear(sender, args);
+                case "grant" -> grant(sender, args);
+                case "revoke" -> revoke(sender, args);
+                case "reload" -> reload(sender, args);
+                default -> send(sender, "command.usage");
+            }
+        } catch (CommandProblem exception) {
+            send(sender, exception.key, exception.values);
+        } catch (IOException exception) {
+            plugin.getLogger().log(Level.SEVERE, "ChadTag command could not access player data; operation was not confirmed.", exception);
+            send(sender, "command.storage-error");
+        }
+        return true;
+    }
+
+    private void help(CommandSender sender, String[] args) {
+        arity(args, 1, 1);
+        for (String key : List.of("gui", "colors", "browse", "select", "clear", "status", "attributes")) {
+            send(sender, "command.help." + key);
+        }
+        if (sender.hasPermission(ADMIN)) {
+            send(sender, "command.help.admin");
+        }
+    }
+
+    private void gui(CommandSender sender, String[] args) throws IOException {
+        arity(args, 1, 2);
+        Player player = player(sender);
+        if (args.length == 1) {
+            plugin.getGuiManager().openHome(player);
+        } else {
+            plugin.getGuiManager().openCatalog(player, position(args[1]));
+        }
+    }
+
+    private void list(CommandSender sender, String[] args) throws IOException {
+        arity(args, 1, 3);
+        Player player = player(sender);
+        TagPosition position = args.length >= 2 && !args[1].equalsIgnoreCase("all") ? position(args[1]) : null;
+        int page = 1;
+        if (args.length == 3) {
+            try {
+                page = Integer.parseInt(args[2]);
+            } catch (NumberFormatException exception) {
+                throw problem("command.page-invalid");
+            }
+        }
+        List<TagDefinition> tags = plugin.getTagManager().all().stream()
+                .filter(tag -> tag.enabled() && (position == null || tag.position() == position)).toList();
+        int pages = Math.max(1, (tags.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        if (page < 1 || page > pages) {
+            throw problem("command.page-invalid");
+        }
+        PlayerTagData data = players().reconcile(player);
+        send(sender, "command.list-header", Map.of("page", Integer.toString(page), "pages", Integer.toString(pages)));
+        if (tags.isEmpty()) {
+            send(sender, "command.list-empty");
+        }
+        for (TagDefinition tag : tags.subList((page - 1) * PAGE_SIZE, Math.min(page * PAGE_SIZE, tags.size()))) {
+            sender.sendMessage(lang().getMessage("command.list-entry", Map.of("id", tag.id(), "name", tag.name()),
+                    Map.of("position", localized("common.position." + tag.position().key()),
+                            "state", localized("common.unlock." + players().unlockSource(player, tag, data)))));
+        }
+    }
+
+    private void view(CommandSender sender, String[] args) throws IOException {
+        arity(args, 2, 2);
+        TagDefinition tag = tag(args[1]);
+        sender.sendMessage(lang().getMessage("command.view-header", Map.of("id", tag.id(), "name", tag.name()),
+                Map.of("display", lang().render(tag.display()), "position", localized("common.position." + tag.position().key()))));
+        for (String line : tag.description()) {
+            sender.sendMessage(lang().render(line));
+        }
+        send(sender, "command.unlock-hint", Map.of("hint", tag.unlockHint()));
+        if (sender instanceof Player player) {
+            sender.sendMessage(lang().getMessage("command.unlock-state", Map.of(),
+                    Map.of("state", localized("common.unlock." + players().unlockSource(player, tag, players().getData(player))))));
+        }
+        for (AttributeBonus bonus : tag.attributes()) {
+            sender.sendMessage(lang().getMessage("command.attribute-entry",
+                    Map.of("attribute", bonus.attribute().asString(), "value", Double.toString(bonus.value())),
+                    Map.of("mode", localized("common.bonus." + bonus.mode().key()))));
+        }
+    }
+
+    private void status(CommandSender sender, String[] args) throws IOException {
+        arity(args, 1, 2);
+        OfflinePlayer target;
+        if (args.length == 2) {
+            admin(sender);
+            target = target(args[1]);
+        } else {
+            target = player(sender);
+        }
+        Player online = target.getPlayer();
+        PlayerTagData data = online != null ? players().reconcile(online) : players().getData(target);
+        String name = target.getName() != null ? target.getName() : data.lastName();
+        send(sender, "command.status-header", Map.of("player", name == null ? target.getUniqueId().toString() : name));
+        for (SelectionSlot slot : SelectionSlot.values()) {
+            String id = data.selections().get(slot);
+            TagDefinition tag = id == null ? null : plugin.getTagManager().find(id);
+            Component value = id == null ? localized("common.none")
+                    : Component.text((tag == null ? id : tag.name()) + " (" + id + ")");
+            sender.sendMessage(lang().getMessage("command.status-entry", Map.of(),
+                    Map.of("slot", localized("common.slot." + slot.key()), "value", value)));
+        }
+        if (online == null) {
+            send(sender, "command.offline-status");
+            return;
+        }
+        Component preview = plugin.getNameColorManager().preview(online, data);
+        sender.sendMessage(lang().getMessage("command.preview", Map.of(), Map.of("preview", preview)));
+        send(sender, "command.attributes-hint");
+    }
+
+    private void equip(CommandSender sender, String[] args) throws IOException {
+        arity(args, 3, 3);
+        Player player = player(sender);
+        TagDefinition tag = tag(args[1]);
+        SelectionMode mode = mode(args[2]);
+        PlayerTagData current = players().getData(player);
+        if (!players().isUnlocked(player, tag, current)) {
+            throw problem("command.locked");
+        }
+        if (mode.includesAttributes() && !tag.hasAttributes()) {
+            throw problem("command.no-attributes");
+        }
+        players().equip(player, tag, mode);
+        sender.sendMessage(lang().getMessage("command.equipped", Map.of("id", tag.id(), "name", tag.name()),
+                Map.of("mode", localized("common.mode." + mode.key()))));
+        if (mode.includesAttributes()) {
+            send(sender, "command.attributes-hint");
+        }
+    }
+
+    private void attributes(CommandSender sender, String[] args) throws IOException {
+        arity(args, 1, 2);
+        Player player;
+        if (args.length == 2) {
+            admin(sender);
+            player = target(args[1]).getPlayer();
+            if (player == null) {
+                throw problem("command.attributes-online-only");
+            }
+        } else {
+            player = player(sender);
+        }
+        players().reconcile(player);
+        send(sender, "command.attributes-header", Map.of("player", player.getName()));
+        List<AttributeReport> reports = plugin.getAttributeManager().reports(player);
+        if (reports.isEmpty()) {
+            send(sender, "command.attributes-empty");
+        }
+        for (AttributeReport report : reports) {
+            sender.sendMessage(lang().getMessage("command.attributes-result", Map.of(
+                    "attribute", report.attribute().asString(), "reference", number(report.reference()),
+                    "requested", number(report.requested()), "allowed", number(report.allowed()),
+                    "applied", number(report.applied()), "result", number(report.result())),
+                    Map.of("state", localized("common.attribute-state." + report.state().name().toLowerCase(Locale.ROOT)))));
+        }
+    }
+
+    private String number(double value) {
+        return String.format(Locale.ROOT, "%.6f", value);
+    }
+
+    private void clear(CommandSender sender, String[] args) throws IOException {
+        arity(args, 3, 3);
+        players().clear(player(sender), position(args[1]), mode(args[2]));
+        send(sender, "command.cleared");
+    }
+
+    private void grant(CommandSender sender, String[] args) throws IOException {
+        admin(sender);
+        arity(args, 3, 3);
+        OfflinePlayer target = target(args[1]);
+        TagDefinition tag = tag(args[2]);
+        boolean changed = players().grant(target, tag);
+        send(sender, changed ? "command.granted" : "command.already-granted",
+                Map.of("player", targetLabel(target), "id", tag.id()));
+    }
+
+    private void revoke(CommandSender sender, String[] args) throws IOException {
+        admin(sender);
+        arity(args, 3, 3);
+        if (!TagDefinition.isValidId(args[2])) {
+            throw problem("command.id-invalid");
+        }
+        OfflinePlayer target = target(args[1]);
+        boolean changed = players().revoke(target, args[2]);
+        send(sender, changed ? "command.revoked" : "command.not-granted",
+                Map.of("player", targetLabel(target), "id", args[2]));
+    }
+
+    private void reload(CommandSender sender, String[] args) {
+        admin(sender);
+        arity(args, 1, 1);
+        boolean success = plugin.reloadPluginSettings();
+        send(sender, !success ? "command.reload-failed" : plugin.isEnabled() ? "command.reload-success" : "plugin.disabled-by-config");
+    }
+
+    private OfflinePlayer target(String value) {
+        Player online = Bukkit.getPlayerExact(value);
+        if (online != null) {
+            return online;
+        }
+        if (value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+            return Bukkit.getOfflinePlayer(UUID.fromString(value));
+        }
+        // Cached lookup avoids a blocking remote username lookup on the server thread.
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(value);
+        if (cached == null) {
+            throw new CommandProblem("command.player-unknown", Map.of("player", value));
+        }
+        return cached;
+    }
+
+    private String targetLabel(OfflinePlayer player) {
+        return player.getName() == null ? player.getUniqueId().toString() : player.getName();
+    }
+
+    private TagDefinition tag(String id) {
+        TagDefinition tag = plugin.getTagManager().find(id);
+        if (tag == null) {
+            throw new CommandProblem("command.tag-unknown", Map.of("id", id));
+        }
+        return tag;
+    }
+
+    private TagPosition position(String value) {
+        try {
+            return TagPosition.parse(value);
+        } catch (IllegalArgumentException exception) {
+            throw problem("command.position-invalid");
+        }
+    }
+
+    private SelectionMode mode(String value) {
+        try {
+            return SelectionMode.parse(value);
+        } catch (IllegalArgumentException exception) {
+            throw problem("command.mode-invalid");
+        }
+    }
+
+    private Player player(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            throw problem("command.player-only");
+        }
+        return player;
+    }
+
+    private void admin(CommandSender sender) {
+        if (!sender.hasPermission(ADMIN)) {
+            throw problem("command.no-permission");
+        }
+    }
+
+    private void arity(String[] args, int min, int max) {
+        if (args.length < min || args.length > max) {
+            throw problem("command.usage");
+        }
+    }
+
+    private CommandProblem problem(String key) {
+        return new CommandProblem(key, Map.of());
+    }
+
+    private LanguageManager lang() {
+        return plugin.getLanguageManager();
+    }
+
+    private PlayerTagManager players() {
+        return plugin.getPlayerTagManager();
+    }
+
+    private Component localized(String key) {
+        return lang().getMessage(key);
+    }
+
+    private void send(CommandSender sender, String key) {
+        send(sender, key, Map.of());
+    }
+
+    private void send(CommandSender sender, String key, Map<String, String> values) {
+        sender.sendMessage(lang().getMessage(key, values));
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!sender.hasPermission("chadtag.use")) {
+            return List.of();
+        }
+        List<String> choices = new ArrayList<>();
+        boolean admin = sender.hasPermission(ADMIN);
+        if (args.length == 1) {
+            choices.addAll(List.of("help", "gui", "colors", "list", "view", "status", "attributes", "equip", "clear"));
+            if (admin) {
+                choices.addAll(List.of("grant", "revoke", "reload"));
+            }
+        } else if (args.length >= 2) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (args.length == 2 && (sub.equals("view") || sub.equals("equip"))) {
+                plugin.getTagManager().all().stream().filter(tag -> sub.equals("view") || tag.enabled())
+                        .map(TagDefinition::id).forEach(choices::add);
+            } else if (args.length == 2 && (sub.equals("list") || sub.equals("clear") || sub.equals("gui"))) {
+                choices.addAll(sub.equals("list") ? List.of("all", "prefix", "suffix") : List.of("prefix", "suffix"));
+            } else if (args.length == 2 && admin && List.of("grant", "revoke", "status", "attributes").contains(sub)) {
+                Bukkit.getOnlinePlayers().stream().map(Player::getName).forEach(choices::add);
+            } else if (args.length == 3 && (sub.equals("equip") || sub.equals("clear"))) {
+                choices.add("display");
+                TagDefinition tag = plugin.getTagManager().find(args[1]);
+                if (sub.equals("clear") || (tag != null && tag.hasAttributes())) {
+                    choices.addAll(List.of("attributes", "both"));
+                }
+            } else if (args.length == 3 && admin && (sub.equals("grant") || sub.equals("revoke"))) {
+                plugin.getTagManager().all().stream().map(TagDefinition::id).forEach(choices::add);
+            }
+        }
+        String typed = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
+        return choices.stream().filter(choice -> choice.toLowerCase(Locale.ROOT).startsWith(typed)).sorted().toList();
+    }
+
+    private static final class CommandProblem extends RuntimeException {
+        private final String key;
+        private final Map<String, String> values;
+
+        private CommandProblem(String key, Map<String, String> values) {
+            super(key);
+            this.key = key;
+            this.values = values;
+        }
+    }
+}

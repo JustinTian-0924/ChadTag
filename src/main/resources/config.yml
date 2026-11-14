@@ -1,0 +1,48 @@
+# Set false to disable ChadTag. Use a server restart to enable it again.
+enable: true
+
+# Language files are stored in plugins/ChadTag/lang/.
+lang: zh_cn.yml
+
+# Players follow their selected display prefix by default. Custom mode requires chadtag.namecolor.custom.
+# Missing palette uses 16 built-in colors. An explicit palette replaces that list; {} disables custom colors.
+name-color:
+  fallback: white
+  # palette:
+  #   white:
+  #     name: 白色
+  #     color: white
+  #     icon: WHITE_DYE
+  #   ocean:
+  #     name: 海洋蓝
+  #     color: '#36b9ff'
+  #     icon: LIGHT_BLUE_DYE
+
+# Recheck online selections when permissions are changed by another plugin.
+# 100 ticks is approximately 5 seconds at 20 TPS. Minimum: 20 ticks.
+permission-check-interval-ticks: 100
+
+# Commands save before reporting success. This also saves name changes,
+# permission-based cleanup and retries previously failed automatic saves.
+# Minimum: 10 seconds.
+autosave-interval-seconds: 60
+
+# Recheck active title bonuses when other plugins change base attributes or modifiers.
+# Equipment changes also update through Paper's equipment event. Range: 1-200 ticks.
+attribute-refresh-interval-ticks: 5
+
+# Caps apply only to the combined ChadTag contribution, including flat bonuses.
+# Missing fields are unlimited. When both a point and a percent cap exist, the stricter wins.
+# Percent caps use the current attribute value without ChadTag.
+# Older configs without this section also receive this default movement cap.
+# An explicit attribute-limits: {} disables configured caps (vanilla limits still apply).
+attribute-limits:
+  'minecraft:movement_speed':
+    max-increase-percent: 20
+    max-decrease-percent: 100
+  # Example for additional point/percent limits:
+  # 'minecraft:attack_damage':
+  #   max-increase: 10
+  #   max-increase-percent: 50
+  #   max-decrease: 5
+  #   max-decrease-percent: 50

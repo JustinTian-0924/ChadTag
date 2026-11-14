@@ -1,0 +1,26 @@
+name: ChadTag
+version: 0.1.0
+main: basementhost.randomchad.ChadTag
+api-version: '26.3'
+description: Collectible prefix and suffix tags with independent display and attribute selections.
+author: Random_Chad
+softdepend: [PlaceholderAPI]
+commands:
+  chadtag:
+    description: Browse and manage ChadTag titles.
+    aliases: [ctag]
+    permission: chadtag.use
+    usage: /<command> help
+permissions:
+  chadtag.use:
+    description: Allows browsing and selecting unlocked tags.
+    default: true
+  chadtag.admin:
+    description: Allows granting, revoking, inspecting others and reloading ChadTag.
+    default: op
+  chadtag.tag.vip:
+    description: Unlocks the bundled VIP tag without a permanent grant.
+    default: false
+  chadtag.namecolor.custom:
+    description: Allows choosing a custom name color from the configured GUI palette.
+    default: false

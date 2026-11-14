@@ -1,0 +1,5 @@
+package basementhost.randomchad.model;
+
+public record ChadTagSettings(boolean enabled, String language, long permissionCheckTicks, long autosaveTicks,
+                              AttributeSettings attributes, NameColorSettings nameColors) {
+}

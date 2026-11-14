@@ -1,0 +1,171 @@
+plugin:
+  enabled: '<green>ChadTag 已启用，称号属性加成已接入。</green>'
+  disabled-by-config: '<yellow>ChadTag 已停用，因为 enable 为 false。重新开启后需要重启服务器。</yellow>'
+
+hook:
+  placeholderapi-missing: '<gray>PlaceholderAPI 未安装或未启用；GUI、命令和称号属性仍可正常使用。</gray>'
+  placeholderapi-connected: '<green>已连接 PlaceholderAPI，注册 %ctag_...% 占位符。</green>'
+  placeholderapi-conflict: '<yellow>无法注册 ctag 占位符，请检查是否有其他扩展占用了 ctag 标识。</yellow>'
+
+common:
+  none: '<dark_gray>未选择</dark_gray>'
+  position:
+    prefix: 前缀
+    suffix: 后缀
+  slot:
+    prefix-display: 前缀显示
+    prefix-attributes: 前缀属性来源
+    suffix-display: 后缀显示
+    suffix-attributes: 后缀属性来源
+  mode:
+    display: 仅用于显示
+    attributes: 仅启用属性
+    both: 同时用于显示和属性
+  bonus:
+    flat: 固定数值
+    base_percent: 基础值百分比（%）
+    total_percent: 装备加成后百分比（%）
+  unlock:
+    locked: '<red>未解锁</red>'
+    grant: '<green>已解锁：永久发放</green>'
+    permission: '<green>已解锁：权限</green>'
+    both: '<green>已解锁：永久发放及权限</green>'
+    disabled: '<dark_gray>已停用</dark_gray>'
+  attribute-state:
+    active: '<green>已应用</green>'
+    limited: '<yellow>受到称号加成上限限制</yellow>'
+    native_limit: '<yellow>受到游戏属性范围限制</yellow>'
+    blocked: '<red>外部属性倍率使本次加成无法生效</red>'
+    unsupported: '<dark_gray>玩家不具有此属性</dark_gray>'
+    error: '<red>计算失败，请检查控制台</red>'
+
+command:
+  info: '<gold>ChadTag {version}</gold> <gray>| 已加载 {count} 个称号定义</gray>'
+  usage: '<yellow>输入 /ctag help 查看指令用法。</yellow>'
+  no-permission: '<red>你没有使用此指令的权限。</red>'
+  player-only: '<red>此操作需要玩家在游戏内执行。控制台可使用 /ctag status <玩家名|UUID>。</red>'
+  storage-error: '<red>无法读取或保存玩家数据，本次操作未确认成功。请检查控制台；无法读取的数据文件不会被覆盖。</red>'
+  position-invalid: '<red>位置必须为 prefix（前缀）或 suffix（后缀）。</red>'
+  mode-invalid: '<red>模式必须为 display（显示）、attributes（属性）或 both（两者）。</red>'
+  page-invalid: '<red>请输入列表范围内的有效页码。</red>'
+  id-invalid: '<red>称号编号应使用小写字母、数字、_ 或 -，且不超过 64 个字符。</red>'
+  player-unknown: '<red>玩家 {player} 不在线且未被服务器缓存。请使用该玩家的完整 UUID。</red>'
+  tag-unknown: '<red>找不到称号：{id}。</red>'
+  locked: '<red>此称号尚未解锁或已停用。</red>'
+  no-attributes: '<red>此称号没有属性，请使用 display 显示模式。</red>'
+  list-header: '<gold>称号收藏册 — 第 {page}/{pages} 页</gold>'
+  list-entry: '<gray>{id} | {name} | {position} | {state}</gray>'
+  list-empty: '<gray>此分类中没有已启用的称号。</gray>'
+  view-header: '<gold>{name}</gold> <gray>（{id}，{position}）</gray> {display}'
+  unlock-hint: '<gray>获取方式：<white>{hint}</white></gray>'
+  unlock-state: '<gray>状态：{state}</gray>'
+  attribute-entry: '<gray>{attribute}：<white>{value}</white> | {mode}</gray>'
+  attributes-hint: '<gray>输入 /ctag attributes 可查看称号的实际属性加成。</gray>'
+  attributes-online-only: '<red>实际属性只能查询在线玩家。</red>'
+  attributes-header: '<gold>{player} 的称号属性</gold>'
+  attributes-empty: '<gray>当前没有已启用的属性来源。仅显示的称号不提供属性。</gray>'
+  attributes-result: '<gray>{attribute} | 参考 {reference} | 申请 {requested} | 允许 {allowed} | 实际增加 {applied} | 当前总值 {result} | {state}</gray>'
+  status-header: '<gold>{player} 的 ChadTag 选择</gold>'
+  status-entry: '<gray>{slot}：<white>{value}</white></gray>'
+  offline-status: '<yellow>当前显示离线保存记录；权限与选择有效性将在上线时重新检查。</yellow>'
+  preview: '<gray>显示预览：</gray>{preview}'
+  equipped: '<green>已选择 {name}（{id}）— {mode}。</green>'
+  cleared: '<green>指定选择位已清除并保存。</green>'
+  granted: '<green>已向 {player} 永久发放称号 {id}。</green>'
+  already-granted: '<yellow>{player} 已拥有称号 {id} 的永久发放记录。</yellow>'
+  revoked: '<green>已移除 {player} 的称号 {id} 永久发放记录；若仍有对应权限，则仍可使用。</green>'
+  not-granted: '<yellow>{player} 没有称号 {id} 的永久发放记录。权限来源请通过权限插件管理。</yellow>'
+  reload-success: '<green>ChadTag 设置、称号和语言已重新加载，并已重新检查在线玩家的选择。</green>'
+  reload-failed: '<red>重新加载失败，已保留原有运行设置。请检查控制台。</red>'
+  help:
+    colors: '<yellow>/ctag colors</yellow> <gray>— 在名字颜色面板切换前缀模式或自选模式。</gray>'
+    gui: '<yellow>/ctag 或 /ctag gui [prefix|suffix]</yellow> <gray>— 打开称号收藏与佩戴面板。</gray>'
+    browse: '<yellow>/ctag list [all|prefix|suffix] [页码]</yellow> <gray>| /ctag view <称号编号></gray>'
+    select: '<yellow>/ctag equip <称号编号> <display|attributes|both></yellow>'
+    clear: '<yellow>/ctag clear <prefix|suffix> <display|attributes|both></yellow>'
+    status: '<yellow>/ctag status</yellow> <gray>— 查看四个选择位与显示预览。</gray>'
+    attributes: '<yellow>/ctag attributes</yellow> <gray>— 查看参考值、上限和实际属性增量。</gray>'
+    admin: '<yellow>管理：/ctag grant|revoke <玩家名|UUID> <编号> | /ctag status|attributes <玩家名|UUID> | /ctag reload</yellow>'
+
+gui:
+  namecolor:
+    open: '<gold>名字颜色</gold>'
+    open-hint: '<yellow>选择沿用前缀颜色，或使用已解锁的自选颜色。</yellow>'
+    title: '<gold>名字颜色 · {page}/{pages}</gold>'
+    prefix: '<gold>沿用前缀颜色</gold>'
+    prefix-hint: '<gray>名字跟随显示前缀的最后一种文字颜色。</gray>'
+    custom: '<gold>使用自选颜色</gold>'
+    custom-hint: '<gray>点击启用已保存颜色，或直接点击下方色块。</gray>'
+    current-mode: '<gray>当前方式：<white>{mode}</white></gray>'
+    saved: '<gray>将使用：<white>{name}</white></gray>'
+    saved-mark: '<green>已保存此颜色。</green>'
+    pick: '<yellow>点击选择此颜色，并启用自选模式。</yellow>'
+    locked: '<red>你尚未获得自选名字颜色权限，仍可沿用前缀颜色。</red>'
+    empty: '<gray>当前没有可用的自选颜色，请使用前缀模式。</gray>'
+    applied: '<green>名字颜色选择已保存；显示插件将在自身刷新后更新。</green>'
+    mode:
+      prefix: 沿用前缀颜色
+      custom: 自选颜色
+  title:
+    home: '<gold>ChadTag · 我的称号</gold>'
+    catalog: '<gold>{position}收藏 · {page}/{pages}</gold>'
+    mode: '<gold>使用方式 · {name}</gold>'
+  home:
+    slot: '<gold>{slot}</gold>'
+    selected: '<gray>当前：<white>{name}</white></gray>'
+    slot-hint: '<yellow>点击浏览这一侧的称号。</yellow>'
+    clear: '<red>清除{slot}</red>'
+    clear-hint: '<gray>只清除此选择位，其余位置保留。</gray>'
+    nothing-to-clear: '<gray>此选择位当前为空。</gray>'
+    attributes: '<gold>当前称号属性</gold>'
+    attribute-entry: '<gray>{attribute}：增量 {applied}，总值 {result} | {state}</gray>'
+    no-attributes: '<gray>当前没有启用称号属性。</gray>'
+    browse: '<gold>浏览{position}收藏</gold>'
+    progress: '<gray>已解锁 <green>{unlocked}</green> / {total}</gray>'
+    browse-hint: '<yellow>点击浏览称号并选择使用方式。</yellow>'
+  catalog:
+    empty: '<gray>没有符合条件的称号</gray>'
+    empty-hint: '<gray>可以切换筛选，或浏览另一侧称号。</gray>'
+    filter: '<gold>筛选：{filter}</gold>'
+    filter-next: '<yellow>点击切换为：{filter}</yellow>'
+    switch: '<gold>浏览{position}</gold>'
+    current: '<gold>这一侧的当前选择</gold>'
+  filter:
+    all: 全部称号
+    unlocked: 已解锁
+    locked: 未解锁
+  mode:
+    option: '<gold>{mode}</gold>'
+    display-description: '<gray>只更换外观，保留原属性来源。</gray>'
+    attributes-description: '<gray>只更换属性来源，保留原外观。</gray>'
+    both-description: '<gray>将这一侧的外观和属性都换成此称号。</gray>'
+    current-display: '<gray>当前显示：<white>{name}</white></gray>'
+    current-attributes: '<gray>当前属性来源：<white>{name}</white></gray>'
+    next-display: '<green>选择后显示：<white>{name}</white></green>'
+    next-attributes: '<green>选择后属性来源：<white>{name}</white></green>'
+    confirm: '<yellow>点击确认此使用方式。</yellow>'
+    no-attributes: '<red>此称号只有外观，无法用于属性。</red>'
+  tag:
+    preview: '<gray>外观：{display}</gray>'
+    state: '<gray>状态：{state}</gray>'
+    unlock: '<gray>获取方式：<white>{hint}</white></gray>'
+    attributes: '<aqua>选择属性模式时可提供：</aqua>'
+    cosmetic: '<gray>纯外观称号，没有属性加成。</gray>'
+    selected: '<green>正在用于：{slot}</green>'
+    choose: '<yellow>点击选择显示、属性或两者同时使用。</yellow>'
+    locked: '<red>尚未解锁，点击查看获取提示。</red>'
+  bonus:
+    flat: '<gray> · {attribute}：<white>{value}</white></gray>'
+    base_percent: '<gray> · {attribute}：<white>{value}%</white>（基础值）</gray>'
+    total_percent: '<gray> · {attribute}：<white>{value}%</white>（装备加成后）</gray>'
+  preview: '<gold>当前搭配预览</gold>'
+  preview-hint: '<gray>预览使用显示称号和当前名字颜色选择。</gray>'
+  refresh: '<yellow>刷新面板</yellow>'
+  refresh-hint: '<gray>更新解锁状态、当前选择与属性。</gray>'
+  previous: '<yellow>上一页</yellow>'
+  next: '<yellow>下一页</yellow>'
+  home-button: '<yellow>返回首页</yellow>'
+  back: '<yellow>返回收藏列表</yellow>'
+  close: '<red>关闭面板</red>'
+  player-unavailable: '<yellow>当前无法打开称号面板，请重生后再试。</yellow>'
+  action-error: '<red>面板操作未能完成，请检查控制台后重试。</red>'

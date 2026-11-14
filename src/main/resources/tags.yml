@@ -1,0 +1,69 @@
+schema-version: 1
+
+# IDs are permanent: lowercase letters, digits, _ and -, maximum 64 characters.
+# name is plain text; display and description support MiniMessage.
+# position is fixed: prefix or suffix.
+# A tag is unlocked by a permanent grant OR its permission node.
+# An empty permission means it can only be unlocked by a permanent grant.
+# An empty attributes section makes a tag display-only.
+# Attribute source slots apply actual bonuses; display slots are cosmetic.
+# Same-mode percentages are summed before calculating the contribution.
+# All three modes use a reference that excludes ChadTag's own modifiers.
+# icon is optional and uses a valid non-air item material; old definitions keep working.
+# Display slots can be exported through the optional %ctag_...% PlaceholderAPI expansion.
+tags:
+  vip:
+    enabled: true
+    position: prefix
+    name: 贵宾
+    display: '<gold>[VIP]</gold>'
+    icon: GOLD_INGOT
+    description:
+      - '<gray>贵宾身份的专属外观。</gray>'
+    unlock-hint: '获得 VIP 权限，或由管理员发放。'
+    permission: chadtag.tag.vip
+    attributes: {}
+
+  wind_walker:
+    enabled: true
+    position: prefix
+    name: 疾风旅者
+    display: '<aqua>[疾风旅者]</aqua>'
+    icon: FEATHER
+    description:
+      - '<gray>追逐远方的风。</gray>'
+    unlock-hint: '示例称号：由管理员发放。'
+    permission: ''
+    attributes:
+      'minecraft:movement_speed':
+        # flat: fixed points; base_percent: bare base; total_percent: after equipment.
+        # Percent values are written as 5 for 5%, not 0.05.
+        mode: total_percent
+        value: 5
+
+  star:
+    enabled: true
+    position: suffix
+    name: 星光
+    display: '<yellow>[⭐]</yellow>'
+    icon: NETHER_STAR
+    description:
+      - '<gray>在名字后方点缀一颗星星。</gray>'
+    unlock-hint: '示例称号：由管理员发放。'
+    permission: ''
+    attributes: {}
+
+  light_feather:
+    enabled: true
+    position: suffix
+    name: 轻盈之羽
+    display: '<white>[轻盈之羽]</white>'
+    icon: PHANTOM_MEMBRANE
+    description:
+      - '<gray>轻盈如羽，步履不停。</gray>'
+    unlock-hint: '示例称号：由管理员发放。'
+    permission: ''
+    attributes:
+      'minecraft:movement_speed':
+        mode: total_percent
+        value: 5
