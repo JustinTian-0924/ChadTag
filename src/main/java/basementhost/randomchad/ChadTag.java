@@ -14,6 +14,7 @@ import basementhost.randomchad.manager.TagManager;
 import basementhost.randomchad.manager.GuiManager;
 import basementhost.randomchad.manager.PlaceholderManager;
 import basementhost.randomchad.manager.NameColorManager;
+import basementhost.randomchad.manager.ChatColorManager;
 import basementhost.randomchad.model.ChadTagSettings;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.storage.PlayerDataStore;
@@ -37,6 +38,7 @@ public final class ChadTag extends JavaPlugin {
     private GuiManager guiManager;
     private PlaceholderManager placeholderManager;
     private NameColorManager nameColorManager;
+    private ChatColorManager chatColorManager;
     private Runnable placeholderCleanup;
     private boolean initialized;
     private ChadTagSettings settings;
@@ -52,6 +54,7 @@ public final class ChadTag extends JavaPlugin {
                 new PlayerDataStore(getDataFolder().toPath().resolve("data/players")), getLogger());
         attributeManager = new AttributeManager(this);
         nameColorManager = new NameColorManager(this);
+        chatColorManager = new ChatColorManager(this);
         guiManager = new GuiManager(this);
         placeholderManager = new PlaceholderManager(this);
         playerTagManager.setSelectionListener(player -> {
@@ -114,6 +117,9 @@ public final class ChadTag extends JavaPlugin {
             playerTagManager.setSelectionListener(player -> { });
             playerTagManager.saveAll();
         }
+        if (chatColorManager != null) {
+            chatColorManager.close();
+        }
         getLogger().info("ChadTag disabled.");
     }
 
@@ -130,6 +136,8 @@ public final class ChadTag extends JavaPlugin {
             attributeManager.configure(settings.attributes());
             nameColorManager.configure(settings.nameColors());
             playerTagManager.configureNameColors(settings.nameColors());
+            chatColorManager.configure(settings.chatColors());
+            playerTagManager.configureChatColors(settings.chatColors());
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
             getLogger().log(Level.SEVERE, "ChadTag settings were not applied. Existing live settings were retained.", exception);
             return false;
@@ -215,6 +223,10 @@ public final class ChadTag extends JavaPlugin {
 
     public NameColorManager getNameColorManager() {
         return nameColorManager;
+    }
+
+    public ChatColorManager getChatColorManager() {
+        return chatColorManager;
     }
 
     public void connectPlaceholders() {

@@ -78,6 +78,7 @@ command:
   reload-success: '<green>ChadTag settings, tags and languages reloaded. Online selections revalidated.</green>'
   reload-failed: '<red>Reload failed. Previous live settings were retained. Check the server console.</red>'
   help:
+    chatcolors: '<yellow>/ctag chatcolors</yellow> <gray>— Choose a message color, gradient or follow mode.</gray>'
     colors: '<yellow>/ctag colors</yellow> <gray>— choose prefix-following or custom name colors.</gray>'
     gui: '<yellow>/ctag or /ctag gui [prefix|suffix]</yellow> <gray>— open the tag collection and selection menu.</gray>'
     browse: '<yellow>/ctag list [all|prefix|suffix] [page]</yellow> <gray>| /ctag view <id></gray>'
@@ -88,6 +89,35 @@ command:
     admin: '<yellow>Admin: /ctag grant|revoke <player|uuid> <id> | /ctag status|attributes <player|uuid> | /ctag reload</yellow>'
 
 gui:
+  chatcolor:
+    open: '<gold>Chat color</gold>'
+    open-hint: '<yellow>Choose a color, gradient or follow mode for chat messages.</yellow>'
+    title: '<gold>Chat color · {page}/{pages}</gold>'
+    preview: '<gold>Chat message preview</gold>'
+    sample: 'This is a chat preview Abc 123'
+    current-mode: '<gray>Current mode: {mode}</gray>'
+    saved: '<gray>Will use: <white>{name}</white></gray>'
+    saved-mark: '<green>This swatch is remembered.</green>'
+    pick: '<yellow>Click to select this chat color.</yellow>'
+    locked: '<red>This color or follow mode is locked.</red>'
+    unlock-hint: '<gray>How to unlock: <white>{hint}</white></gray>'
+    empty: '<gray>No custom swatches are available. Default white remains available.</gray>'
+    applied: '<green>Chat color saved. It applies to your next message.</green>'
+    type:
+      solid: '<gray>Type: solid color</gray>'
+      gradient: '<gray>Type: gradient</gray>'
+    mode:
+      default: '<gold>Default white</gold>'
+      custom: '<gold>Custom color / gradient</gold>'
+      name: '<gold>Follow name color</gold>'
+      prefix: '<gold>Follow prefix colors</gold>'
+      suffix: '<gold>Follow suffix colors</gold>'
+    hint:
+      default: '<gray>Use white chat messages. Available to everyone.</gray>'
+      custom: '<gray>Use the remembered unlocked swatch, or pick one below.</gray>'
+      name: '<gray>Follow the current effective name color as it changes.</gray>'
+      prefix: '<gray>Stretch the display prefix color strip across the message; white if absent.</gray>'
+      suffix: '<gray>Stretch the display suffix color strip across the message; white if absent.</gray>'
   namecolor:
     open: '<gold>Name color</gold>'
     open-hint: '<yellow>Follow the display prefix, or choose an unlocked custom color.</yellow>'

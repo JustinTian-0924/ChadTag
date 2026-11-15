@@ -18,6 +18,13 @@ name-color:
   #     color: '#36b9ff'
   #     icon: LIGHT_BLUE_DYE
 
+# Chat message colors are independent from player-name colors. Default mode is always white.
+# Missing palette uses 16 colors plus sunset/ocean gradients; an explicit palette replaces the list.
+# Each option accepts name, colors (1-64 named/RGB colors), icon, permission and unlock-hint.
+# Empty permission makes an option public. chat-color: {palette: {}} removes all custom options.
+# Use %ctag_chatcolor_start%{message}%ctag_chatcolor_end% in the chat plugin's format.
+chat-color: {}
+
 # Recheck online selections when permissions are changed by another plugin.
 # 100 ticks is approximately 5 seconds at 20 TPS. Minimum: 20 ticks.
 permission-check-interval-ticks: 100

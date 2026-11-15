@@ -13,7 +13,7 @@ import java.util.UUID;
 
 public final class TagMenuHolder implements InventoryHolder {
     public enum Screen {
-        HOME, CATALOG, MODE, NAME_COLORS
+        HOME, CATALOG, MODE, NAME_COLORS, CHAT_COLORS
     }
 
     private final UUID owner;

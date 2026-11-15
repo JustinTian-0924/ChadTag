@@ -8,21 +8,21 @@ import java.util.UUID;
 
 // Immutable snapshots let a failed save leave the previous player state intact.
 public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, Map<SelectionSlot, String> selections,
-                            NameColorSelection nameColor) {
+                            NameColorSelection nameColor, ChatColorSelection chatColor) {
     public PlayerTagData {
-        if (playerId == null || nameColor == null) {
-            throw new IllegalArgumentException("Missing player UUID.");
+        if (playerId == null || nameColor == null || chatColor == null) {
+            throw new IllegalArgumentException("Missing player UUID or color selection.");
         }
         grants = Set.copyOf(grants);
         selections = Map.copyOf(selections);
     }
 
     public static PlayerTagData empty(UUID playerId) {
-        return new PlayerTagData(playerId, null, Set.of(), Map.of(), NameColorSelection.prefix());
+        return new PlayerTagData(playerId, null, Set.of(), Map.of(), NameColorSelection.prefix(), ChatColorSelection.defaults());
     }
 
     public PlayerTagData withName(String name) {
-        return new PlayerTagData(playerId, name, grants, selections, nameColor);
+        return new PlayerTagData(playerId, name, grants, selections, nameColor, chatColor);
     }
 
     public PlayerTagData withGrant(String id, boolean granted) {
@@ -32,7 +32,7 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
         } else {
             updated.remove(id);
         }
-        return new PlayerTagData(playerId, lastName, updated, selections, nameColor);
+        return new PlayerTagData(playerId, lastName, updated, selections, nameColor, chatColor);
     }
 
     public PlayerTagData withSelection(TagPosition position, SelectionMode mode, String id) {
@@ -51,10 +51,14 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
     }
 
     public PlayerTagData withSelections(Map<SelectionSlot, String> updated) {
-        return new PlayerTagData(playerId, lastName, grants, updated, nameColor);
+        return new PlayerTagData(playerId, lastName, grants, updated, nameColor, chatColor);
     }
 
     public PlayerTagData withNameColor(NameColorSelection selection) {
-        return new PlayerTagData(playerId, lastName, grants, selections, selection);
+        return new PlayerTagData(playerId, lastName, grants, selections, selection, chatColor);
+    }
+
+    public PlayerTagData withChatColor(ChatColorSelection selection) {
+        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, selection);
     }
 }

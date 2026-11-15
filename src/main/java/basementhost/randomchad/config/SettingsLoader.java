@@ -5,6 +5,9 @@ import basementhost.randomchad.model.AttributeLimit;
 import basementhost.randomchad.model.AttributeSettings;
 import basementhost.randomchad.model.NameColorSettings;
 import basementhost.randomchad.model.NameColorOption;
+import basementhost.randomchad.model.ChatColorOption;
+import basementhost.randomchad.model.ChatColorSettings;
+import basementhost.randomchad.model.ChatColorStyle;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.util.ConfigValues;
 import basementhost.randomchad.util.NameColorUtil;
@@ -36,8 +39,43 @@ public final class SettingsLoader {
                 ConfigValues.integer(config, "permission-check-interval-ticks", 100, 20, 72000),
                 ConfigValues.integer(config, "autosave-interval-seconds", 60, 10, 3600) * 20,
                 loadAttributes(config),
-                loadNameColors(config)
+                loadNameColors(config),
+                loadChatColors(config)
         );
+    }
+
+    private static ChatColorSettings loadChatColors(YamlConfiguration config) {
+        if (!config.contains("chat-color")) {
+            return ChatColorSettings.defaults();
+        }
+        ConfigurationSection section = config.getConfigurationSection("chat-color");
+        if (section == null || !Set.of("palette").containsAll(section.getKeys(false))) {
+            throw new IllegalArgumentException("chat-color requires a section containing only palette.");
+        }
+        if (!section.contains("palette")) {
+            return ChatColorSettings.defaults();
+        }
+        ConfigurationSection palette = section.getConfigurationSection("palette");
+        if (palette == null) {
+            throw new IllegalArgumentException("chat-color.palette must be a section (use {} for no custom colors).");
+        }
+        Map<String, ChatColorOption> options = new LinkedHashMap<>();
+        for (String id : palette.getKeys(false)) {
+            ConfigurationSection option = palette.getConfigurationSection(id);
+            if (!TagDefinition.isValidId(id) || option == null
+                    || !Set.of("name", "colors", "icon", "permission", "unlock-hint").containsAll(option.getKeys(false))) {
+                throw new IllegalArgumentException("Invalid chat color option: " + id);
+            }
+            if (!option.isList("colors")) {
+                throw new IllegalArgumentException("Chat color colors must be a list: " + id);
+            }
+            var colors = ConfigValues.texts(option, "colors").stream().map(NameColorUtil::parse).toList();
+            options.put(id, new ChatColorOption(id, ConfigValues.text(option, "name", id), new ChatColorStyle(colors),
+                    Material.matchMaterial(ConfigValues.text(option, "icon", "WHITE_DYE")),
+                    ConfigValues.text(option, "permission", "chadtag.chatcolor.option." + id).trim(),
+                    ConfigValues.text(option, "unlock-hint", "")));
+        }
+        return new ChatColorSettings(options);
     }
 
     private static NameColorSettings loadNameColors(YamlConfiguration config) {

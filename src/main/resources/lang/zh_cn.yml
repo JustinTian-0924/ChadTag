@@ -78,6 +78,7 @@ command:
   reload-success: '<green>ChadTag 设置、称号和语言已重新加载，并已重新检查在线玩家的选择。</green>'
   reload-failed: '<red>重新加载失败，已保留原有运行设置。请检查控制台。</red>'
   help:
+    chatcolors: '<yellow>/ctag chatcolors</yellow> <gray>— 选择聊天正文的纯色、渐变或跟随方式。</gray>'
     colors: '<yellow>/ctag colors</yellow> <gray>— 在名字颜色面板切换前缀模式或自选模式。</gray>'
     gui: '<yellow>/ctag 或 /ctag gui [prefix|suffix]</yellow> <gray>— 打开称号收藏与佩戴面板。</gray>'
     browse: '<yellow>/ctag list [all|prefix|suffix] [页码]</yellow> <gray>| /ctag view <称号编号></gray>'
@@ -88,6 +89,35 @@ command:
     admin: '<yellow>管理：/ctag grant|revoke <玩家名|UUID> <编号> | /ctag status|attributes <玩家名|UUID> | /ctag reload</yellow>'
 
 gui:
+  chatcolor:
+    open: '<gold>聊天颜色</gold>'
+    open-hint: '<yellow>为聊天正文选择纯色、渐变或跟随方式。</yellow>'
+    title: '<gold>聊天颜色 · {page}/{pages}</gold>'
+    preview: '<gold>聊天正文预览</gold>'
+    sample: '这是一条聊天预览 Abc 123'
+    current-mode: '<gray>当前方式：{mode}</gray>'
+    saved: '<gray>将使用：<white>{name}</white></gray>'
+    saved-mark: '<green>已记住此色块。</green>'
+    pick: '<yellow>点击选择此聊天颜色。</yellow>'
+    locked: '<red>尚未解锁此颜色或跟随方式。</red>'
+    unlock-hint: '<gray>获取方式：<white>{hint}</white></gray>'
+    empty: '<gray>当前没有可用的自选色块，仍可使用默认白色。</gray>'
+    applied: '<green>聊天颜色选择已保存，下次发言生效。</green>'
+    type:
+      solid: '<gray>类型：纯色</gray>'
+      gradient: '<gray>类型：渐变</gray>'
+    mode:
+      default: '<gold>默认白色</gold>'
+      custom: '<gold>自选颜色／渐变</gold>'
+      name: '<gold>跟随名字颜色</gold>'
+      prefix: '<gold>跟随前缀颜色</gold>'
+      suffix: '<gold>跟随后缀颜色</gold>'
+    hint:
+      default: '<gray>聊天正文使用白色，所有玩家均可选择。</gray>'
+      custom: '<gray>启用记住的已解锁色块，也可直接点击下方色块。</gray>'
+      name: '<gray>跟随名字当前的实际颜色，名字改色时正文也改变。</gray>'
+      prefix: '<gray>把显示前缀的色带铺满整句；没有前缀时使用白色。</gray>'
+      suffix: '<gray>把显示后缀的色带铺满整句；没有后缀时使用白色。</gray>'
   namecolor:
     open: '<gold>名字颜色</gold>'
     open-hint: '<yellow>选择沿用前缀颜色，或使用已解锁的自选颜色。</yellow>'

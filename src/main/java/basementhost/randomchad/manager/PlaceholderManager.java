@@ -94,6 +94,12 @@ public final class PlaceholderManager {
         values.put("namecolor_legacy", NameColorUtil.legacyColor(nameColor.color()));
         values.put("namecolor_mode", nameColor.mode().key());
         values.put("namecolor_id", nameColor.colorId());
+        ChatColorManager.EffectiveStyle chatColor = plugin.getChatColorManager().resolve(player, data,
+                prefixText, suffixText, nameColor.color());
+        values.put("chatcolor_start", chatColor.style().start());
+        values.put("chatcolor_end", chatColor.style().end());
+        values.put("chatcolor_mode", chatColor.mode().key());
+        values.put("chatcolor_id", chatColor.colorId());
         // TAB's native nametag uses the final legacy color code; it cannot represent arbitrary RGB name colors.
         values.put("tagprefix", spaced(prefix == null ? "" : prefix.legacy(), true) + NameColorUtil.legacyColor(nameColor.color()));
         Component full = plugin.getNameColorManager().combine(player.getName(), prefixText, suffixText, nameColor.color());

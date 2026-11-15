@@ -8,6 +8,10 @@ import basementhost.randomchad.model.TagPosition;
 import basementhost.randomchad.model.NameColorMode;
 import basementhost.randomchad.model.NameColorSelection;
 import basementhost.randomchad.model.NameColorSettings;
+import basementhost.randomchad.model.ChatColorMode;
+import basementhost.randomchad.model.ChatColorOption;
+import basementhost.randomchad.model.ChatColorSelection;
+import basementhost.randomchad.model.ChatColorSettings;
 import basementhost.randomchad.storage.PlayerDataStore;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -28,6 +32,7 @@ import java.util.function.Consumer;
 // Access this manager on the server thread; permission checks use the current Bukkit permissions.
 public final class PlayerTagManager {
     public static final String CUSTOM_NAME_COLOR_PERMISSION = "chadtag.namecolor.custom";
+    public static final String ALL_CHAT_COLORS_PERMISSION = "chadtag.chatcolor.all";
     private final TagManager tags;
     private final PlayerDataStore store;
     private final Logger logger;
@@ -35,6 +40,7 @@ public final class PlayerTagManager {
     private final Set<UUID> dirty = new HashSet<>();
     private Consumer<Player> selectionListener = player -> { };
     private NameColorSettings nameColors = NameColorSettings.defaults();
+    private ChatColorSettings chatColors = ChatColorSettings.defaults();
 
     public PlayerTagManager(TagManager tags, PlayerDataStore store, Logger logger) {
         this.tags = tags;
@@ -62,6 +68,30 @@ public final class PlayerTagManager {
 
     public void configureNameColors(NameColorSettings settings) {
         nameColors = settings;
+    }
+
+    public void configureChatColors(ChatColorSettings settings) {
+        chatColors = settings;
+    }
+
+    public boolean canUseChatColor(Player player, ChatColorSelection selection) {
+        if (selection.mode() == ChatColorMode.DEFAULT) {
+            return true;
+        }
+        if (selection.mode() == ChatColorMode.CUSTOM) {
+            ChatColorOption option = chatColors.palette().get(selection.colorId());
+            return option != null && (player.hasPermission(ALL_CHAT_COLORS_PERMISSION)
+                    || option.permission().isEmpty() || player.hasPermission(option.permission()));
+        }
+        return player.hasPermission(ALL_CHAT_COLORS_PERMISSION)
+                || player.hasPermission("chadtag.chatcolor.follow." + selection.mode().key());
+    }
+
+    public void setChatColor(Player player, ChatColorSelection selection) throws IOException {
+        if (!canUseChatColor(player, selection)) {
+            throw new IllegalArgumentException("chat-color-locked");
+        }
+        commit(sanitized(player, getData(player)).withChatColor(selection));
     }
 
     public void setNameColor(Player player, NameColorSelection selection) throws IOException {
@@ -215,7 +245,11 @@ public final class PlayerTagManager {
             // Retain the saved swatch, but do not automatically reactivate custom mode when permission returns.
             selection = selection.followPrefix();
         }
-        return current.withSelections(valid).withNameColor(selection);
+        ChatColorSelection chatColor = current.chatColor();
+        if (!canUseChatColor(player, chatColor)) {
+            chatColor = chatColor.withMode(ChatColorMode.DEFAULT);
+        }
+        return current.withSelections(valid).withNameColor(selection).withChatColor(chatColor);
     }
 
     private void commit(PlayerTagData data) throws IOException {
@@ -224,7 +258,8 @@ public final class PlayerTagManager {
         dirty.remove(data.playerId());
         Player online = Bukkit.getPlayer(data.playerId());
         if (online != null && (previous == null || !previous.selections().equals(data.selections())
-                || !previous.grants().equals(data.grants()) || !previous.nameColor().equals(data.nameColor()))) {
+                || !previous.grants().equals(data.grants()) || !previous.nameColor().equals(data.nameColor())
+                || !previous.chatColor().equals(data.chatColor()))) {
             selectionListener.accept(online);
         }
     }

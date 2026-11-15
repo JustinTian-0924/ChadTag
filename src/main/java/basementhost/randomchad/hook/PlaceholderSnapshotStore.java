@@ -17,7 +17,8 @@ public final class PlaceholderSnapshotStore {
             "prefix_attributes_id", "prefix_attributes_name", "suffix_attributes_id", "suffix_attributes_name",
             "playername", "fullname", "fullname_plain", "fullname_minimessage",
             "coloredname", "coloredname_legacy", "coloredname_minimessage",
-            "namecolor_hex", "namecolor_legacy", "namecolor_mode", "namecolor_id", "tagprefix"
+            "namecolor_hex", "namecolor_legacy", "namecolor_mode", "namecolor_id", "tagprefix",
+            "chatcolor_start", "chatcolor_end", "chatcolor_mode", "chatcolor_id"
     );
     private static final Set<String> SUPPORTED = Set.copyOf(PARAMETERS);
     private volatile ConcurrentMap<UUID, Map<String, String>> players = new ConcurrentHashMap<>();

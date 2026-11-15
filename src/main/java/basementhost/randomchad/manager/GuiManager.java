@@ -15,6 +15,9 @@ import basementhost.randomchad.model.TagPosition;
 import basementhost.randomchad.model.NameColorMode;
 import basementhost.randomchad.model.NameColorOption;
 import basementhost.randomchad.model.NameColorSelection;
+import basementhost.randomchad.model.ChatColorMode;
+import basementhost.randomchad.model.ChatColorOption;
+import basementhost.randomchad.model.ChatColorSelection;
 import basementhost.randomchad.util.NameColorUtil;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
@@ -75,9 +78,115 @@ public final class GuiManager {
         menu.set(31, item(Material.PAPER, "gui.preview", List.of(preview(player, data), text("gui.preview-hint"))), null);
         menu.set(45, item(Material.CLOCK, "gui.refresh", List.of(text("gui.refresh-hint"))), MenuAction.navigate(MenuAction.Type.REFRESH));
         menu.set(49, item(Material.BARRIER, "gui.close", List.of()), MenuAction.navigate(MenuAction.Type.CLOSE));
+        menu.set(51, item(Material.WRITABLE_BOOK, "gui.chatcolor.open", List.of(text("gui.chatcolor.open-hint"))),
+                MenuAction.navigate(MenuAction.Type.CHAT_COLORS));
         menu.set(53, item(Material.PAINTING, "gui.namecolor.open", List.of(text("gui.namecolor.open-hint"))),
                 MenuAction.navigate(MenuAction.Type.NAME_COLORS));
         player.openInventory(menu.getInventory());
+    }
+
+    public void openChatColors(Player player) throws IOException {
+        openChatColors(player, 0);
+    }
+
+    private void openChatColors(Player player, int requestedPage) throws IOException {
+        if (!canUse(player)) {
+            return;
+        }
+        PlayerTagData data = players().reconcile(player);
+        ChatColorManager colors = plugin.getChatColorManager();
+        var effective = colors.resolve(player, data);
+        List<ChatColorOption> options = new ArrayList<>(colors.settings().palette().values());
+        int pages = Math.max(1, (options.size() + 26) / 27);
+        int page = Math.max(0, Math.min(requestedPage, pages - 1));
+        TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.CHAT_COLORS,
+                null, MenuFilter.ALL, page, null, message("gui.chatcolor.title",
+                Map.of("page", Integer.toString(page + 1), "pages", Integer.toString(pages)), Map.of()));
+        fill(menu, 0, 54);
+        menu.set(4, item(Material.PAPER, "gui.chatcolor.preview", List.of(
+                message("gui.chatcolor.current-mode", Map.of(), Map.of("mode", text("gui.chatcolor.mode." + effective.mode().key()))),
+                effective.style().apply(text("gui.chatcolor.sample")))), null);
+        ChatColorMode[] modes = {ChatColorMode.DEFAULT, ChatColorMode.NAME, ChatColorMode.PREFIX, ChatColorMode.SUFFIX, ChatColorMode.CUSTOM};
+        int[] slots = {9, 11, 13, 15, 17};
+        Material[] icons = {Material.WHITE_DYE, Material.NAME_TAG, Material.SHIELD, Material.PAPER, Material.PAINTING};
+        ChatColorOption remembered = rememberedChatColor(player, data);
+        for (int index = 0; index < modes.length; index++) {
+            ChatColorMode mode = modes[index];
+            boolean allowed = mode == ChatColorMode.CUSTOM ? remembered != null
+                    : players().canUseChatColor(player, data.chatColor().withMode(mode));
+            List<Component> lore = new ArrayList<>();
+            lore.add(text("gui.chatcolor.hint." + mode.key()));
+            if (mode == ChatColorMode.CUSTOM && remembered != null) {
+                lore.add(message("gui.chatcolor.saved", Map.of("name", remembered.name()), Map.of()));
+            }
+            if (!allowed) {
+                lore.add(text(options.isEmpty() && mode == ChatColorMode.CUSTOM ? "gui.chatcolor.empty" : "gui.chatcolor.locked"));
+            }
+            menu.set(slots[index], MenuItems.create(allowed ? icons[index] : Material.GRAY_DYE,
+                    text("gui.chatcolor.mode." + mode.key()), lore, effective.mode() == mode),
+                    allowed ? MenuAction.chatMode(mode) : null);
+        }
+        int start = page * 27;
+        for (int index = start; index < Math.min(start + 27, options.size()); index++) {
+            ChatColorOption option = options.get(index);
+            boolean allowed = players().canUseChatColor(player, new ChatColorSelection(ChatColorMode.CUSTOM, option.id()));
+            List<Component> lore = new ArrayList<>();
+            lore.add(text(option.style().gradient() ? "gui.chatcolor.type.gradient" : "gui.chatcolor.type.solid"));
+            lore.add(option.style().apply(text("gui.chatcolor.sample")));
+            if (option.id().equals(data.chatColor().colorId())) {
+                lore.add(text("gui.chatcolor.saved-mark"));
+            }
+            lore.add(text(allowed ? "gui.chatcolor.pick" : "gui.chatcolor.locked"));
+            if (!allowed && !option.unlockHint().isBlank()) {
+                lore.add(message("gui.chatcolor.unlock-hint", Map.of("hint", option.unlockHint()), Map.of()));
+            }
+            menu.set(18 + index - start, MenuItems.create(option.icon(), Component.text(option.name(), NamedTextColor.GOLD), lore,
+                    effective.mode() == ChatColorMode.CUSTOM && option.id().equals(effective.colorId())),
+                    allowed ? MenuAction.chatColor(option.id()) : null);
+        }
+        if (options.isEmpty()) {
+            menu.set(31, item(Material.GRAY_DYE, "gui.chatcolor.empty", List.of(text("gui.chatcolor.hint.default"))), null);
+        }
+        menu.set(45, item(page == 0 ? Material.GRAY_DYE : Material.ARROW, "gui.previous", List.of()),
+                page == 0 ? null : MenuAction.navigate(MenuAction.Type.PREVIOUS));
+        menu.set(46, item(Material.OAK_DOOR, "gui.home-button", List.of()), MenuAction.navigate(MenuAction.Type.HOME));
+        menu.set(49, item(Material.CLOCK, "gui.refresh", List.of(text("gui.refresh-hint"))), MenuAction.navigate(MenuAction.Type.REFRESH));
+        menu.set(52, item(page + 1 >= pages ? Material.GRAY_DYE : Material.ARROW, "gui.next", List.of()),
+                page + 1 >= pages ? null : MenuAction.navigate(MenuAction.Type.NEXT));
+        menu.set(53, item(Material.BARRIER, "gui.close", List.of()), MenuAction.navigate(MenuAction.Type.CLOSE));
+        player.openInventory(menu.getInventory());
+    }
+
+    private ChatColorOption rememberedChatColor(Player player, PlayerTagData data) {
+        var palette = plugin.getChatColorManager().settings().palette();
+        ChatColorOption saved = data.chatColor().colorId() == null ? null : palette.get(data.chatColor().colorId());
+        if (saved != null && players().canUseChatColor(player, new ChatColorSelection(ChatColorMode.CUSTOM, saved.id()))) {
+            return saved;
+        }
+        return palette.values().stream().filter(option -> players().canUseChatColor(player,
+                new ChatColorSelection(ChatColorMode.CUSTOM, option.id()))).findFirst().orElse(null);
+    }
+
+    private void setChatColor(Player player, TagMenuHolder menu, MenuAction action) throws IOException {
+        PlayerTagData data = players().reconcile(player);
+        ChatColorSelection selection;
+        if (action.type() == MenuAction.Type.CHAT_PICK) {
+            selection = new ChatColorSelection(ChatColorMode.CUSTOM, action.id());
+        } else {
+            ChatColorMode mode = ChatColorMode.parse(action.id());
+            if (mode == ChatColorMode.CUSTOM) {
+                ChatColorOption option = rememberedChatColor(player, data);
+                if (option == null) {
+                    throw new IllegalArgumentException("chat-color-locked");
+                }
+                selection = new ChatColorSelection(mode, option.id());
+            } else {
+                selection = data.chatColor().withMode(mode);
+            }
+        }
+        players().setChatColor(player, selection);
+        player.sendMessage(text("gui.chatcolor.applied"));
+        openChatColors(player, menu.page());
     }
 
     public void openNameColors(Player player) throws IOException {
@@ -291,6 +400,8 @@ public final class GuiManager {
                     int page = menu.page() + (action.type() == MenuAction.Type.PREVIOUS ? -1 : 1);
                     if (menu.screen() == TagMenuHolder.Screen.NAME_COLORS) {
                         openNameColors(player, page);
+                    } else if (menu.screen() == TagMenuHolder.Screen.CHAT_COLORS) {
+                        openChatColors(player, page);
                     } else {
                         openCatalog(player, menu.position(), menu.filter(), page);
                     }
@@ -302,6 +413,8 @@ public final class GuiManager {
                         openHome(player);
                     } else if (menu.screen() == TagMenuHolder.Screen.NAME_COLORS) {
                         openNameColors(player, menu.page());
+                    } else if (menu.screen() == TagMenuHolder.Screen.CHAT_COLORS) {
+                        openChatColors(player, menu.page());
                     } else {
                         openCatalog(player, menu.position(), menu.filter(), menu.page());
                     }
@@ -309,6 +422,8 @@ public final class GuiManager {
                 case CLOSE -> player.closeInventory();
                 case NAME_COLORS -> openNameColors(player);
                 case COLOR_PREFIX, COLOR_CUSTOM, COLOR_PICK -> setNameColor(player, menu, action);
+                case CHAT_COLORS -> openChatColors(player);
+                case CHAT_MODE, CHAT_PICK -> setChatColor(player, menu, action);
             }
         } catch (IOException exception) {
             plugin.getLogger().log(Level.SEVERE, "Could not read/save ChadTag menu data for " + player.getUniqueId(), exception);
@@ -322,6 +437,8 @@ public final class GuiManager {
                 player.sendMessage(text("gui.namecolor.locked"));
             } else if ("name-color-unavailable".equals(exception.getMessage())) {
                 player.sendMessage(text("gui.namecolor.empty"));
+            } else if ("chat-color-locked".equals(exception.getMessage())) {
+                player.sendMessage(text("gui.chatcolor.locked"));
             } else {
                 plugin.getLogger().log(Level.WARNING, "Could not process ChadTag menu action.", exception);
                 player.sendMessage(text("gui.action-error"));

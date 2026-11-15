@@ -60,6 +60,10 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                     arity(args, 1, 1);
                     plugin.getGuiManager().openNameColors(player(sender));
                 }
+                case "chatcolors" -> {
+                    arity(args, 1, 1);
+                    plugin.getGuiManager().openChatColors(player(sender));
+                }
                 case "list" -> list(sender, args);
                 case "view" -> view(sender, args);
                 case "status" -> status(sender, args);
@@ -82,7 +86,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
 
     private void help(CommandSender sender, String[] args) {
         arity(args, 1, 1);
-        for (String key : List.of("gui", "colors", "browse", "select", "clear", "status", "attributes")) {
+        for (String key : List.of("gui", "colors", "chatcolors", "browse", "select", "clear", "status", "attributes")) {
             send(sender, "command.help." + key);
         }
         if (sender.hasPermission(ADMIN)) {
@@ -361,7 +365,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         List<String> choices = new ArrayList<>();
         boolean admin = sender.hasPermission(ADMIN);
         if (args.length == 1) {
-            choices.addAll(List.of("help", "gui", "colors", "list", "view", "status", "attributes", "equip", "clear"));
+            choices.addAll(List.of("help", "gui", "colors", "chatcolors", "list", "view", "status", "attributes", "equip", "clear"));
             if (admin) {
                 choices.addAll(List.of("grant", "revoke", "reload"));
             }

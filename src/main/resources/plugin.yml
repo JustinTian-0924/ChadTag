@@ -1,5 +1,5 @@
 name: ChadTag
-version: 0.1.0
+version: 0.1.1
 main: basementhost.randomchad.ChadTag
 api-version: '26.3'
 description: Collectible prefix and suffix tags with independent display and attribute selections.
@@ -23,4 +23,16 @@ permissions:
     default: false
   chadtag.namecolor.custom:
     description: Allows choosing a custom name color from the configured GUI palette.
+    default: false
+  chadtag.chatcolor.all:
+    description: Unlocks all configured chat colors, gradients and follow modes.
+    default: false
+  chadtag.chatcolor.follow.name:
+    description: Allows chat messages to follow the current player-name color.
+    default: false
+  chadtag.chatcolor.follow.prefix:
+    description: Allows chat messages to follow the display prefix color strip.
+    default: false
+  chadtag.chatcolor.follow.suffix:
+    description: Allows chat messages to follow the display suffix color strip.
     default: false

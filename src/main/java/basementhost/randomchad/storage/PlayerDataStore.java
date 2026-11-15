@@ -5,6 +5,8 @@ import basementhost.randomchad.model.SelectionSlot;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.NameColorMode;
 import basementhost.randomchad.model.NameColorSelection;
+import basementhost.randomchad.model.ChatColorMode;
+import basementhost.randomchad.model.ChatColorSelection;
 import basementhost.randomchad.util.AtomicFileWriter;
 import basementhost.randomchad.util.ConfigValues;
 import org.bukkit.configuration.ConfigurationSection;
@@ -36,7 +38,7 @@ public final class PlayerDataStore {
         YamlConfiguration yaml = new YamlConfiguration();
         try {
             yaml.load(file.toFile());
-            long version = ConfigValues.integer(yaml, "schema-version", -1, 1, 2);
+            long version = ConfigValues.integer(yaml, "schema-version", -1, 1, 3);
             if (!playerId.toString().equals(ConfigValues.text(yaml, "uuid", null))) {
                 throw new IllegalArgumentException("UUID does not match the player data filename.");
             }
@@ -68,7 +70,7 @@ public final class PlayerDataStore {
             }
             String lastName = yaml.contains("last-name") ? ConfigValues.text(yaml, "last-name", null) : null;
             NameColorSelection color = NameColorSelection.prefix();
-            if (version == 2 || yaml.contains("name-color")) {
+            if (version >= 2 || yaml.contains("name-color")) {
                 ConfigurationSection section = yaml.getConfigurationSection("name-color");
                 if (section == null || !Set.of("mode", "color").containsAll(section.getKeys(false))) {
                     throw new IllegalArgumentException("Player data requires a valid name-color section.");
@@ -76,7 +78,16 @@ public final class PlayerDataStore {
                 String colorId = section.contains("color") ? ConfigValues.text(section, "color", null) : null;
                 color = new NameColorSelection(NameColorMode.parse(ConfigValues.text(section, "mode", null)), colorId);
             }
-            return new PlayerTagData(playerId, lastName, grants, selections, color);
+            ChatColorSelection chatColor = ChatColorSelection.defaults();
+            if (version >= 3 || yaml.contains("chat-color")) {
+                ConfigurationSection section = yaml.getConfigurationSection("chat-color");
+                if (section == null || !Set.of("mode", "color").containsAll(section.getKeys(false))) {
+                    throw new IllegalArgumentException("Player data requires a valid chat-color section.");
+                }
+                String colorId = section.contains("color") ? ConfigValues.text(section, "color", null) : null;
+                chatColor = new ChatColorSelection(ChatColorMode.parse(ConfigValues.text(section, "mode", null)), colorId);
+            }
+            return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor);
         } catch (InvalidConfigurationException | IllegalArgumentException exception) {
             // Never replace an unreadable profile with empty progress.
             throw new IOException("Cannot read " + file + ": " + exception.getMessage(), exception);
@@ -85,7 +96,7 @@ public final class PlayerDataStore {
 
     public void save(PlayerTagData data) throws IOException {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("schema-version", 2);
+        yaml.set("schema-version", 3);
         yaml.set("uuid", data.playerId().toString());
         yaml.set("last-name", data.lastName());
         yaml.set("grants", new ArrayList<>(data.grants().stream().sorted().toList()));
@@ -95,6 +106,8 @@ public final class PlayerDataStore {
         }
         yaml.set("name-color.mode", data.nameColor().mode().key());
         yaml.set("name-color.color", data.nameColor().colorId());
+        yaml.set("chat-color.mode", data.chatColor().mode().key());
+        yaml.set("chat-color.color", data.chatColor().colorId());
         AtomicFileWriter.write(file(data.playerId()), yaml.saveToString());
     }
 
