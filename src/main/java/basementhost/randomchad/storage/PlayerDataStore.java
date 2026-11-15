@@ -38,7 +38,7 @@ public final class PlayerDataStore {
         YamlConfiguration yaml = new YamlConfiguration();
         try {
             yaml.load(file.toFile());
-            long version = ConfigValues.integer(yaml, "schema-version", -1, 1, 3);
+            long version = ConfigValues.integer(yaml, "schema-version", -1, 1, 4);
             if (!playerId.toString().equals(ConfigValues.text(yaml, "uuid", null))) {
                 throw new IllegalArgumentException("UUID does not match the player data filename.");
             }
@@ -87,7 +87,30 @@ public final class PlayerDataStore {
                 String colorId = section.contains("color") ? ConfigValues.text(section, "color", null) : null;
                 chatColor = new ChatColorSelection(ChatColorMode.parse(ConfigValues.text(section, "mode", null)), colorId);
             }
-            return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor);
+            Map<String, Long> temporaryGrants = new java.util.HashMap<>();
+            if (version >= 4 || yaml.contains("temporary-grants")) {
+                ConfigurationSection section = yaml.getConfigurationSection("temporary-grants");
+                if (section == null) {
+                    throw new IllegalArgumentException("Player data requires a temporary-grants section.");
+                }
+                for (String id : section.getKeys(false)) {
+                    requireId(id);
+                    Object value = section.get(id);
+                    if (!(value instanceof Long || value instanceof Integer) || ((Number) value).longValue() <= 0) {
+                        throw new IllegalArgumentException("Temporary grant deadlines must be positive integer epoch milliseconds: " + id);
+                    }
+                    temporaryGrants.put(id, ((Number) value).longValue());
+                }
+            }
+            Set<String> rechecks = Set.of();
+            if (version >= 4 || yaml.contains("selection-rechecks")) {
+                if (!yaml.isList("selection-rechecks")) {
+                    throw new IllegalArgumentException("Player data requires a selection-rechecks list.");
+                }
+                rechecks = new HashSet<>(ConfigValues.texts(yaml, "selection-rechecks"));
+                rechecks.forEach(this::requireId);
+            }
+            return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor, temporaryGrants, rechecks);
         } catch (InvalidConfigurationException | IllegalArgumentException exception) {
             // Never replace an unreadable profile with empty progress.
             throw new IOException("Cannot read " + file + ": " + exception.getMessage(), exception);
@@ -96,7 +119,7 @@ public final class PlayerDataStore {
 
     public void save(PlayerTagData data) throws IOException {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("schema-version", 3);
+        yaml.set("schema-version", 4);
         yaml.set("uuid", data.playerId().toString());
         yaml.set("last-name", data.lastName());
         yaml.set("grants", new ArrayList<>(data.grants().stream().sorted().toList()));
@@ -108,6 +131,10 @@ public final class PlayerDataStore {
         yaml.set("name-color.color", data.nameColor().colorId());
         yaml.set("chat-color.mode", data.chatColor().mode().key());
         yaml.set("chat-color.color", data.chatColor().colorId());
+        yaml.createSection("temporary-grants");
+        data.temporaryGrants().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> yaml.set("temporary-grants." + entry.getKey(), entry.getValue()));
+        yaml.set("selection-rechecks", data.selectionRechecks().stream().sorted().toList());
         AtomicFileWriter.write(file(data.playerId()), yaml.saveToString());
     }
 

@@ -30,6 +30,8 @@ common:
     grant: '<green>已解锁：永久发放</green>'
     permission: '<green>已解锁：权限</green>'
     both: '<green>已解锁：永久发放及权限</green>'
+    temporary: '<green>已解锁：限时发放</green>'
+    multiple: '<green>已解锁：多种有效来源</green>'
     disabled: '<dark_gray>已停用</dark_gray>'
   attribute-state:
     active: '<green>已应用</green>'
@@ -38,6 +40,13 @@ common:
     blocked: '<red>外部属性倍率使本次加成无法生效</red>'
     unsupported: '<dark_gray>玩家不具有此属性</dark_gray>'
     error: '<red>计算失败，请检查控制台</red>'
+
+time:
+  remaining: '<aqua>限时授权剩余：{days}天 {hours}时 {minutes}分 {seconds}秒</aqua>'
+  expires-at: '<gray>限时授权到期：{time}</gray>'
+  renewal:
+    extend: 累加
+    reset: 重置
 
 command:
   info: '<gold>ChadTag {version}</gold> <gray>| 已加载 {count} 个称号定义</gray>'
@@ -73,8 +82,16 @@ command:
   cleared: '<green>指定选择位已清除并保存。</green>'
   granted: '<green>已向 {player} 永久发放称号 {id}。</green>'
   already-granted: '<yellow>{player} 已拥有称号 {id} 的永久发放记录。</yellow>'
-  revoked: '<green>已移除 {player} 的称号 {id} 永久发放记录；若仍有对应权限，则仍可使用。</green>'
+  revoked: '<green>已移除 {player} 的称号 {id} 永久发放记录；若仍有限时发放或对应权限，则仍可使用。</green>'
   not-granted: '<yellow>{player} 没有称号 {id} 的永久发放记录。权限来源请通过权限插件管理。</yellow>'
+  duration-invalid: '<red>时长必须为正数，例如 30s、2h30m、7d 或 1w。按 w、d、h、m、s 顺序填写，且不能超出时间范围。</red>'
+  renewal-invalid: '<red>续期方式必须为 extend（累加）或 reset（从现在重新计时）。</red>'
+  temporary-granted: '<green>已向 {player} 发放限时称号 {id}（{mode}），到期时间：{time}。</green>'
+  temporary-revoked: '<green>已撤销 {player} 的称号 {id} 限时发放；永久发放和权限来源仍有效。</green>'
+  temporary-not-granted: '<yellow>{player} 没有称号 {id} 的限时发放记录。</yellow>'
+  temporary-header: '<gold>当前限时发放：</gold>'
+  temporary-empty: '<gray>没有有效的限时发放。</gray>'
+  temporary-entry: '<yellow>{name}（{id}）</yellow>'
   reload-success: '<green>ChadTag 设置、称号和语言已重新加载，并已重新检查在线玩家的选择。</green>'
   reload-failed: '<red>重新加载失败，已保留原有运行设置。请检查控制台。</red>'
   help:
@@ -84,9 +101,10 @@ command:
     browse: '<yellow>/ctag list [all|prefix|suffix] [页码]</yellow> <gray>| /ctag view <称号编号></gray>'
     select: '<yellow>/ctag equip <称号编号> <display|attributes|both></yellow>'
     clear: '<yellow>/ctag clear <prefix|suffix> <display|attributes|both></yellow>'
-    status: '<yellow>/ctag status</yellow> <gray>— 查看四个选择位与显示预览。</gray>'
+    status: '<yellow>/ctag status</yellow> <gray>— 查看四个选择位、有效期与显示预览。</gray>'
     attributes: '<yellow>/ctag attributes</yellow> <gray>— 查看参考值、上限和实际属性增量。</gray>'
     admin: '<yellow>管理：/ctag grant|revoke <玩家名|UUID> <编号> | /ctag status|attributes <玩家名|UUID> | /ctag reload</yellow>'
+    temporary: '<yellow>限时：/ctag granttemp <玩家名|UUID> <编号> <时长> [extend|reset] | /ctag revoketemp <玩家名|UUID> <编号></yellow>'
 
 gui:
   chatcolor:

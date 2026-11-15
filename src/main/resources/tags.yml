@@ -3,8 +3,8 @@ schema-version: 1
 # IDs are permanent: lowercase letters, digits, _ and -, maximum 64 characters.
 # name is plain text; display and description support MiniMessage.
 # position is fixed: prefix or suffix.
-# A tag is unlocked by a permanent grant OR its permission node.
-# An empty permission means it can only be unlocked by a permanent grant.
+# A tag is unlocked by a permanent grant, an active temporary grant OR its permission node.
+# An empty permission means it must be unlocked by a permanent or temporary grant.
 # An empty attributes section makes a tag display-only.
 # Attribute source slots apply actual bonuses; display slots are cosmetic.
 # Same-mode percentages are summed before calculating the contribution.

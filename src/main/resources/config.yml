@@ -29,6 +29,11 @@ chat-color: {}
 # 100 ticks is approximately 5 seconds at 20 TPS. Minimum: 20 ticks.
 permission-check-interval-ticks: 100
 
+# Temporary grants use real time, including offline time and server downtime.
+# Sweep cached online players only; offline profiles are checked when accessed or on join.
+# 20 ticks is about 1 second at 20 TPS. Range: 1-1200 ticks.
+expiration-check-interval-ticks: 20
+
 # Commands save before reporting success. This also saves name changes,
 # permission-based cleanup and retries previously failed automatic saves.
 # Minimum: 10 seconds.

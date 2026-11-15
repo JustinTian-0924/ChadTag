@@ -13,6 +13,7 @@ import basementhost.randomchad.model.ChatColorOption;
 import basementhost.randomchad.model.ChatColorSelection;
 import basementhost.randomchad.model.ChatColorSettings;
 import basementhost.randomchad.storage.PlayerDataStore;
+import basementhost.randomchad.util.TimedGrantMath;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
@@ -58,6 +59,14 @@ public final class PlayerTagManager {
             data = data.withName(player.getName());
             cache.put(data.playerId(), data);
             dirty.add(data.playerId());
+        }
+        if (!player.isOnline()) {
+            PlayerTagData updated = data.expireOffline(System.currentTimeMillis());
+            if (!updated.equals(data)) {
+                data = updated;
+                cache.put(data.playerId(), data);
+                dirty.add(data.playerId());
+            }
         }
         return data;
     }
@@ -111,7 +120,12 @@ public final class PlayerTagManager {
     }
 
     public boolean isUnlocked(Player player, TagDefinition tag, PlayerTagData data) {
+        return isUnlocked(player, tag, data, System.currentTimeMillis());
+    }
+
+    private boolean isUnlocked(Player player, TagDefinition tag, PlayerTagData data, long now) {
         return tag.enabled() && (data.grants().contains(tag.id())
+                || TimedGrantMath.active(data.temporaryGrants().get(tag.id()), now)
                 || (!tag.permission().isEmpty() && player.hasPermission(tag.permission())));
     }
 
@@ -121,6 +135,10 @@ public final class PlayerTagManager {
         }
         boolean grant = data.grants().contains(tag.id());
         boolean permission = !tag.permission().isEmpty() && player.hasPermission(tag.permission());
+        boolean temporary = TimedGrantMath.active(data.temporaryGrants().get(tag.id()), System.currentTimeMillis());
+        if (temporary) {
+            return grant || permission ? "multiple" : "temporary";
+        }
         if (grant && permission) {
             return "both";
         }
@@ -132,7 +150,41 @@ public final class PlayerTagManager {
         if (current.grants().contains(tag.id())) {
             return false;
         }
+        // Retire expired title selections before granting a new source.
+        if (player.getPlayer() != null) {
+            current = sanitized(player.getPlayer(), current);
+        } else {
+            current = current.expireOffline(System.currentTimeMillis());
+        }
         commit(current.withGrant(tag.id(), true));
+        return true;
+    }
+
+    public long grantTemporary(OfflinePlayer player, TagDefinition tag, long duration, boolean reset) throws IOException {
+        PlayerTagData current = getData(player);
+        long now = System.currentTimeMillis();
+        long expiresAt = TimedGrantMath.deadline(current.temporaryGrants().get(tag.id()), now, duration, reset);
+        if (player.getPlayer() != null) {
+            current = sanitized(player.getPlayer(), current, now);
+        } else {
+            current = current.expireOffline(now);
+        }
+        commit(current.withTemporaryGrant(tag.id(), expiresAt));
+        return expiresAt;
+    }
+
+    public boolean revokeTemporary(OfflinePlayer player, String id) throws IOException {
+        PlayerTagData current = getData(player);
+        if (!current.temporaryGrants().containsKey(id)) {
+            return false;
+        }
+        PlayerTagData updated = current.withoutTemporaryGrant(id);
+        if (player.getPlayer() != null) {
+            updated = sanitized(player.getPlayer(), updated);
+        } else if (!updated.grants().contains(id)) {
+            updated = updated.recheckSelection(id);
+        }
+        commit(updated);
         return true;
     }
 
@@ -144,6 +196,8 @@ public final class PlayerTagManager {
         PlayerTagData updated = current.withGrant(id, false);
         if (player.getPlayer() != null) {
             updated = sanitized(player.getPlayer(), updated);
+        } else if (!TimedGrantMath.active(updated.temporaryGrants().get(id), System.currentTimeMillis())) {
+            updated = updated.recheckSelection(id);
         }
         // Offline permission-based selections are rechecked when the player joins.
         commit(updated);
@@ -152,13 +206,14 @@ public final class PlayerTagManager {
 
     public void equip(Player player, TagDefinition tag, SelectionMode mode) throws IOException {
         PlayerTagData current = getData(player);
-        if (!isUnlocked(player, tag, current)) {
+        long now = System.currentTimeMillis();
+        if (!isUnlocked(player, tag, current, now)) {
             throw new IllegalArgumentException("locked");
         }
         if (mode.includesAttributes() && !tag.hasAttributes()) {
             throw new IllegalArgumentException("no-attributes");
         }
-        commit(sanitized(player, current).withSelection(tag.position(), mode, tag.id()));
+        commit(sanitized(player, current, now).withSelection(tag.position(), mode, tag.id()));
     }
 
     public void clear(Player player, TagPosition position, SelectionMode mode) throws IOException {
@@ -198,6 +253,16 @@ public final class PlayerTagManager {
         }
     }
 
+    public void expireOnline() {
+        long now = System.currentTimeMillis();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            PlayerTagData data = cache.get(player.getUniqueId());
+            if (data != null && data.temporaryGrants().values().stream().anyMatch(expiresAt -> expiresAt <= now)) {
+                reconcileCached(player);
+            }
+        }
+    }
+
     public void unload(Player player) {
         if (!cache.containsKey(player.getUniqueId())) {
             return;
@@ -230,11 +295,19 @@ public final class PlayerTagManager {
     }
 
     private PlayerTagData sanitized(Player player, PlayerTagData current) {
+        return sanitized(player, current, System.currentTimeMillis());
+    }
+
+    private PlayerTagData sanitized(Player player, PlayerTagData current, long now) {
+        current = current.withoutExpiredTemporaryGrants(now);
         Map<SelectionSlot, String> valid = new EnumMap<>(SelectionSlot.class);
         for (Map.Entry<SelectionSlot, String> entry : current.selections().entrySet()) {
             TagDefinition tag = tags.find(entry.getValue());
             SelectionSlot slot = entry.getKey();
-            if (tag != null && tag.position() == slot.position() && isUnlocked(player, tag, current)
+            if (tag != null && tag.position() == slot.position() && isUnlocked(player, tag, current, now)
+                    // A new offline grant must not hide a lapse; permission sources are resolved only on join.
+                    && (!current.selectionRechecks().contains(tag.id())
+                    || (!tag.permission().isEmpty() && player.hasPermission(tag.permission())))
                     && (!slot.isAttributes() || tag.hasAttributes())) {
                 valid.put(slot, tag.id());
             }
@@ -249,7 +322,7 @@ public final class PlayerTagManager {
         if (!canUseChatColor(player, chatColor)) {
             chatColor = chatColor.withMode(ChatColorMode.DEFAULT);
         }
-        return current.withSelections(valid).withNameColor(selection).withChatColor(chatColor);
+        return current.withSelections(valid).withNameColor(selection).withChatColor(chatColor).withSelectionRechecks(Set.of());
     }
 
     private void commit(PlayerTagData data) throws IOException {
@@ -259,7 +332,8 @@ public final class PlayerTagManager {
         Player online = Bukkit.getPlayer(data.playerId());
         if (online != null && (previous == null || !previous.selections().equals(data.selections())
                 || !previous.grants().equals(data.grants()) || !previous.nameColor().equals(data.nameColor())
-                || !previous.chatColor().equals(data.chatColor()))) {
+                || !previous.chatColor().equals(data.chatColor())
+                || !previous.temporaryGrants().equals(data.temporaryGrants()))) {
             selectionListener.accept(online);
         }
     }

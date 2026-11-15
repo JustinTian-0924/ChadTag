@@ -40,7 +40,8 @@ public final class SettingsLoader {
                 ConfigValues.integer(config, "autosave-interval-seconds", 60, 10, 3600) * 20,
                 loadAttributes(config),
                 loadNameColors(config),
-                loadChatColors(config)
+                loadChatColors(config),
+                ConfigValues.integer(config, "expiration-check-interval-ticks", 20, 1, 1200)
         );
     }
 

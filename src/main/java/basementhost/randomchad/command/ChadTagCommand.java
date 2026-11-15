@@ -10,6 +10,8 @@ import basementhost.randomchad.model.SelectionMode;
 import basementhost.randomchad.model.SelectionSlot;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.TagPosition;
+import basementhost.randomchad.util.TimedGrantMath;
+import basementhost.randomchad.util.TimedTagText;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -71,7 +73,9 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                 case "equip" -> equip(sender, args);
                 case "clear" -> clear(sender, args);
                 case "grant" -> grant(sender, args);
+                case "granttemp" -> grantTemporary(sender, args);
                 case "revoke" -> revoke(sender, args);
+                case "revoketemp" -> revokeTemporary(sender, args);
                 case "reload" -> reload(sender, args);
                 default -> send(sender, "command.usage");
             }
@@ -91,6 +95,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         }
         if (sender.hasPermission(ADMIN)) {
             send(sender, "command.help.admin");
+            send(sender, "command.help.temporary");
         }
     }
 
@@ -144,8 +149,10 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         }
         send(sender, "command.unlock-hint", Map.of("hint", tag.unlockHint()));
         if (sender instanceof Player player) {
+            PlayerTagData data = players().reconcile(player);
             sender.sendMessage(lang().getMessage("command.unlock-state", Map.of(),
-                    Map.of("state", localized("common.unlock." + players().unlockSource(player, tag, players().getData(player))))));
+                    Map.of("state", localized("common.unlock." + players().unlockSource(player, tag, data)))));
+            TimedTagText.details(lang(), data, tag.id()).forEach(sender::sendMessage);
         }
         for (AttributeBonus bonus : tag.attributes()) {
             sender.sendMessage(lang().getMessage("command.attribute-entry",
@@ -174,6 +181,15 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                     : Component.text((tag == null ? id : tag.name()) + " (" + id + ")");
             sender.sendMessage(lang().getMessage("command.status-entry", Map.of(),
                     Map.of("slot", localized("common.slot." + slot.key()), "value", value)));
+        }
+        send(sender, "command.temporary-header");
+        if (data.temporaryGrants().isEmpty()) {
+            send(sender, "command.temporary-empty");
+        }
+        for (String id : data.temporaryGrants().keySet().stream().sorted().toList()) {
+            TagDefinition tag = plugin.getTagManager().find(id);
+            send(sender, "command.temporary-entry", Map.of("id", id, "name", tag == null ? id : tag.name()));
+            TimedTagText.details(lang(), data, id).forEach(sender::sendMessage);
         }
         if (online == null) {
             send(sender, "command.offline-status");
@@ -260,6 +276,38 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         OfflinePlayer target = target(args[1]);
         boolean changed = players().revoke(target, args[2]);
         send(sender, changed ? "command.revoked" : "command.not-granted",
+                Map.of("player", targetLabel(target), "id", args[2]));
+    }
+
+    private void grantTemporary(CommandSender sender, String[] args) throws IOException {
+        admin(sender);
+        arity(args, 4, 5);
+        OfflinePlayer target = target(args[1]);
+        TagDefinition tag = tag(args[2]);
+        String mode = args.length == 5 ? args[4].toLowerCase(Locale.ROOT) : "extend";
+        if (!List.of("extend", "reset").contains(mode)) {
+            throw problem("command.renewal-invalid");
+        }
+        long expiresAt;
+        try {
+            expiresAt = players().grantTemporary(target, tag, TimedGrantMath.parseDuration(args[3]), mode.equals("reset"));
+        } catch (IllegalArgumentException exception) {
+            throw problem("command.duration-invalid");
+        }
+        sender.sendMessage(lang().getMessage("command.temporary-granted", Map.of("player", targetLabel(target),
+                        "id", tag.id(), "time", TimedTagText.expiresAt(expiresAt)),
+                Map.of("mode", localized("time.renewal." + mode))));
+    }
+
+    private void revokeTemporary(CommandSender sender, String[] args) throws IOException {
+        admin(sender);
+        arity(args, 3, 3);
+        if (!TagDefinition.isValidId(args[2])) {
+            throw problem("command.id-invalid");
+        }
+        OfflinePlayer target = target(args[1]);
+        boolean changed = players().revokeTemporary(target, args[2]);
+        send(sender, changed ? "command.temporary-revoked" : "command.temporary-not-granted",
                 Map.of("player", targetLabel(target), "id", args[2]));
     }
 
@@ -367,7 +415,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             choices.addAll(List.of("help", "gui", "colors", "chatcolors", "list", "view", "status", "attributes", "equip", "clear"));
             if (admin) {
-                choices.addAll(List.of("grant", "revoke", "reload"));
+                choices.addAll(List.of("grant", "granttemp", "revoke", "revoketemp", "reload"));
             }
         } else if (args.length >= 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
@@ -376,7 +424,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                         .map(TagDefinition::id).forEach(choices::add);
             } else if (args.length == 2 && (sub.equals("list") || sub.equals("clear") || sub.equals("gui"))) {
                 choices.addAll(sub.equals("list") ? List.of("all", "prefix", "suffix") : List.of("prefix", "suffix"));
-            } else if (args.length == 2 && admin && List.of("grant", "revoke", "status", "attributes").contains(sub)) {
+            } else if (args.length == 2 && admin && List.of("grant", "granttemp", "revoke", "revoketemp", "status", "attributes").contains(sub)) {
                 Bukkit.getOnlinePlayers().stream().map(Player::getName).forEach(choices::add);
             } else if (args.length == 3 && (sub.equals("equip") || sub.equals("clear"))) {
                 choices.add("display");
@@ -384,8 +432,12 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                 if (sub.equals("clear") || (tag != null && tag.hasAttributes())) {
                     choices.addAll(List.of("attributes", "both"));
                 }
-            } else if (args.length == 3 && admin && (sub.equals("grant") || sub.equals("revoke"))) {
+            } else if (args.length == 3 && admin && List.of("grant", "granttemp", "revoke", "revoketemp").contains(sub)) {
                 plugin.getTagManager().all().stream().map(TagDefinition::id).forEach(choices::add);
+            } else if (args.length == 4 && admin && sub.equals("granttemp")) {
+                choices.addAll(List.of("30s", "1h", "7d", "30d"));
+            } else if (args.length == 5 && admin && sub.equals("granttemp")) {
+                choices.addAll(List.of("extend", "reset"));
             }
         }
         String typed = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);

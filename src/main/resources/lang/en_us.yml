@@ -30,6 +30,8 @@ common:
     grant: '<green>Unlocked by permanent grant</green>'
     permission: '<green>Unlocked by permission</green>'
     both: '<green>Unlocked by grant and permission</green>'
+    temporary: '<green>Unlocked by temporary grant</green>'
+    multiple: '<green>Unlocked by multiple active sources</green>'
     disabled: '<dark_gray>Disabled</dark_gray>'
   attribute-state:
     active: '<green>Applied</green>'
@@ -38,6 +40,13 @@ common:
     blocked: '<red>External multipliers prevent this bonus</red>'
     unsupported: '<dark_gray>Attribute unavailable on this player</dark_gray>'
     error: '<red>Calculation failed; check the console</red>'
+
+time:
+  remaining: '<aqua>Temporary grant remaining: {days}d {hours}h {minutes}m {seconds}s</aqua>'
+  expires-at: '<gray>Temporary grant expires: {time}</gray>'
+  renewal:
+    extend: extend
+    reset: reset
 
 command:
   info: '<gold>ChadTag {version}</gold> <gray>| {count} definitions loaded</gray>'
@@ -73,18 +82,27 @@ command:
   cleared: '<green>The requested selection slots have been cleared and saved.</green>'
   granted: '<green>Permanently granted {id} to {player}.</green>'
   already-granted: '<yellow>{player} already has a permanent grant for {id}.</yellow>'
-  revoked: '<green>Removed the permanent grant for {id} from {player}. A remaining permission can still unlock it.</green>'
+  revoked: '<green>Removed the permanent grant for {id} from {player}. An active temporary grant or remaining permission can still unlock it.</green>'
   not-granted: '<yellow>{player} has no permanent grant for {id}. Permission access is managed by your permission plugin.</yellow>'
+  duration-invalid: '<red>Use a positive duration such as 30s, 2h30m, 7d or 1w. Units must be ordered w, d, h, m, s and fit the supported time range.</red>'
+  renewal-invalid: '<red>Renewal mode must be extend or reset (restart the duration from now).</red>'
+  temporary-granted: '<green>Granted temporary tag {id} to {player} ({mode}). Expires: {time}.</green>'
+  temporary-revoked: '<green>Removed the temporary grant for {id} from {player}. Permanent grants and permission access remain valid.</green>'
+  temporary-not-granted: '<yellow>{player} has no temporary grant for {id}.</yellow>'
+  temporary-header: '<gold>Current temporary grants:</gold>'
+  temporary-empty: '<gray>No active temporary grants.</gray>'
+  temporary-entry: '<yellow>{name} ({id})</yellow>'
   reload-success: '<green>ChadTag settings, tags and languages reloaded. Online selections revalidated.</green>'
   reload-failed: '<red>Reload failed. Previous live settings were retained. Check the server console.</red>'
   help:
+    temporary: '<yellow>Temporary: /ctag granttemp <player|uuid> <id> <duration> [extend|reset] | /ctag revoketemp <player|uuid> <id></yellow>'
     chatcolors: '<yellow>/ctag chatcolors</yellow> <gray>— Choose a message color, gradient or follow mode.</gray>'
     colors: '<yellow>/ctag colors</yellow> <gray>— choose prefix-following or custom name colors.</gray>'
     gui: '<yellow>/ctag or /ctag gui [prefix|suffix]</yellow> <gray>— open the tag collection and selection menu.</gray>'
     browse: '<yellow>/ctag list [all|prefix|suffix] [page]</yellow> <gray>| /ctag view <id></gray>'
     select: '<yellow>/ctag equip <id> <display|attributes|both></yellow>'
     clear: '<yellow>/ctag clear <prefix|suffix> <display|attributes|both></yellow>'
-    status: '<yellow>/ctag status</yellow> <gray>— inspect all four selection slots and display preview.</gray>'
+    status: '<yellow>/ctag status</yellow> <gray>— inspect all four selection slots, expiry times and display preview.</gray>'
     attributes: '<yellow>/ctag attributes</yellow> <gray>— inspect reference values, caps and actual bonuses.</gray>'
     admin: '<yellow>Admin: /ctag grant|revoke <player|uuid> <id> | /ctag status|attributes <player|uuid> | /ctag reload</yellow>'
 

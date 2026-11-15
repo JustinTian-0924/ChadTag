@@ -1,5 +1,6 @@
 package basementhost.randomchad.model;
 
 public record ChadTagSettings(boolean enabled, String language, long permissionCheckTicks, long autosaveTicks,
-                              AttributeSettings attributes, NameColorSettings nameColors, ChatColorSettings chatColors) {
+                              AttributeSettings attributes, NameColorSettings nameColors, ChatColorSettings chatColors,
+                              long expirationCheckTicks) {
 }

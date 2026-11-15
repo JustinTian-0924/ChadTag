@@ -45,6 +45,7 @@ public final class ChadTag extends JavaPlugin {
     private BukkitTask permissionTask;
     private BukkitTask autosaveTask;
     private BukkitTask attributeTask;
+    private BukkitTask expirationTask;
 
     @Override
     public void onEnable() {
@@ -60,6 +61,7 @@ public final class ChadTag extends JavaPlugin {
         playerTagManager.setSelectionListener(player -> {
             attributeManager.refresh(player);
             placeholderManager.refresh(player);
+            guiManager.requestRefresh(player);
         });
         try {
             saveDefaultConfig();
@@ -183,6 +185,8 @@ public final class ChadTag extends JavaPlugin {
                 settings.autosaveTicks(), settings.autosaveTicks());
         attributeTask = getServer().getScheduler().runTaskTimer(this, attributeManager::refreshActive,
                 settings.attributes().refreshTicks(), settings.attributes().refreshTicks());
+        expirationTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::expireOnline,
+                settings.expirationCheckTicks(), settings.expirationCheckTicks());
     }
 
     private void stopTasks() {
@@ -194,6 +198,9 @@ public final class ChadTag extends JavaPlugin {
         }
         if (attributeTask != null) {
             attributeTask.cancel();
+        }
+        if (expirationTask != null) {
+            expirationTask.cancel();
         }
     }
 

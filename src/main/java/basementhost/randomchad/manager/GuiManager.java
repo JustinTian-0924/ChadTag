@@ -19,6 +19,7 @@ import basementhost.randomchad.model.ChatColorMode;
 import basementhost.randomchad.model.ChatColorOption;
 import basementhost.randomchad.model.ChatColorSelection;
 import basementhost.randomchad.util.NameColorUtil;
+import basementhost.randomchad.util.TimedTagText;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
@@ -64,8 +65,9 @@ public final class GuiManager {
             TagDefinition selected = plugin.getTagManager().find(data.selections().get(slot));
             Material material = selected == null ? Material.GRAY_DYE : selected.icon();
             Component name = message("gui.home.slot", Map.of(), Map.of("slot", text("common.slot." + slot.key())));
-            List<Component> lore = List.of(message("gui.home.selected", Map.of(), Map.of("name", selectedName(data, slot))),
-                    text("gui.home.slot-hint"));
+            List<Component> lore = new ArrayList<>(List.of(message("gui.home.selected", Map.of(), Map.of("name", selectedName(data, slot))),
+                    text("gui.home.slot-hint")));
+            lore.addAll(TimedTagText.details(plugin.getLanguageManager(), data, data.selections().get(slot)));
             menu.set(selectedSlots[index], MenuItems.create(material, name, lore, selected != null), MenuAction.browse(slot.position()));
             Component clearName = message("gui.home.clear", Map.of(), Map.of("slot", text("common.slot." + slot.key())));
             menu.set(clearSlots[index], MenuItems.create(selected == null ? Material.GRAY_DYE : Material.RED_DYE,
@@ -375,6 +377,33 @@ public final class GuiManager {
         player.openInventory(menu.getInventory());
     }
 
+    // Defer data-driven redraws; never replace a menu the player has already left.
+    public void requestRefresh(Player player) {
+        if (!(player.getOpenInventory().getTopInventory().getHolder(false) instanceof TagMenuHolder menu)
+                || !menu.owner().equals(player.getUniqueId())) {
+            return;
+        }
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!plugin.isEnabled() || !player.isOnline()
+                    || player.getOpenInventory().getTopInventory().getHolder(false) != menu) {
+                return;
+            }
+            try {
+                switch (menu.screen()) {
+                    case HOME -> openHome(player);
+                    case CATALOG -> openCatalog(player, menu.position(), menu.filter(), menu.page());
+                    case MODE -> openMode(player, menu, menu.tagId());
+                    case NAME_COLORS -> openNameColors(player, menu.page());
+                    case CHAT_COLORS -> openChatColors(player, menu.page());
+                }
+            } catch (IOException exception) {
+                plugin.getLogger().log(Level.SEVERE, "Could not refresh a changed ChadTag menu.", exception);
+                player.sendMessage(text("command.storage-error"));
+                player.closeInventory();
+            }
+        });
+    }
+
     // The listener calls this on the next tick. An old/closed inventory cannot submit an action.
     public void handleClick(Player player, TagMenuHolder menu, int slot) {
         if (!plugin.isEnabled() || !player.isOnline() || !menu.owner().equals(player.getUniqueId())
@@ -477,6 +506,7 @@ public final class GuiManager {
             lore.add(plugin.getLanguageManager().render(line));
         }
         lore.add(message("gui.tag.state", Map.of(), Map.of("state", text("common.unlock." + players().unlockSource(player, tag, data)))));
+        lore.addAll(TimedTagText.details(plugin.getLanguageManager(), data, tag.id()));
         if (!tag.unlockHint().isBlank()) {
             lore.add(message("gui.tag.unlock", Map.of("hint", tag.unlockHint()), Map.of()));
         }
