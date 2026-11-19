@@ -1,6 +1,7 @@
 package basementhost.randomchad.listener;
 
 import basementhost.randomchad.ChadTag;
+import basementhost.randomchad.model.AttributeRefreshTrigger;
 import io.papermc.paper.event.entity.EntityEquipmentChangedEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -24,30 +25,30 @@ public final class AttributeUpdateListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEquipmentChanged(EntityEquipmentChangedEvent event) {
         if (event.getEntity() instanceof Player player) {
-            plugin.getAttributeManager().refresh(player);
+            plugin.getAttributeManager().requestExternalRefresh(player, AttributeRefreshTrigger.EQUIPMENT);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPotionChanged(EntityPotionEffectEvent event) {
         if (event.getEntity() instanceof Player player) {
-            plugin.getAttributeManager().requestRefresh(player);
+            plugin.getAttributeManager().requestExternalRefresh(player, AttributeRefreshTrigger.POTION);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSprintChanged(PlayerToggleSprintEvent event) {
-        plugin.getAttributeManager().requestRefresh(event.getPlayer());
+        plugin.getAttributeManager().requestExternalRefresh(event.getPlayer(), AttributeRefreshTrigger.SPRINT);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onGameModeChanged(PlayerGameModeChangeEvent event) {
-        plugin.getAttributeManager().requestRefresh(event.getPlayer());
+        plugin.getAttributeManager().requestExternalRefresh(event.getPlayer(), AttributeRefreshTrigger.GAME_MODE);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChanged(PlayerChangedWorldEvent event) {
-        plugin.getAttributeManager().requestRefresh(event.getPlayer());
+        plugin.getAttributeManager().requestExternalRefresh(event.getPlayer(), AttributeRefreshTrigger.WORLD_CHANGE);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

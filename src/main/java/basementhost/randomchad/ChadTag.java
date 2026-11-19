@@ -58,8 +58,10 @@ public final class ChadTag extends JavaPlugin {
         chatColorManager = new ChatColorManager(this);
         guiManager = new GuiManager(this);
         placeholderManager = new PlaceholderManager(this);
-        playerTagManager.setSelectionListener(player -> {
-            attributeManager.refresh(player);
+        playerTagManager.setSelectionListener((player, attributesChanged) -> {
+            if (attributesChanged) {
+                attributeManager.refresh(player);
+            }
             placeholderManager.refresh(player);
             guiManager.requestRefresh(player);
         });
@@ -116,7 +118,7 @@ public final class ChadTag extends JavaPlugin {
             attributeManager.removeAll();
         }
         if (playerTagManager != null) {
-            playerTagManager.setSelectionListener(player -> { });
+            playerTagManager.setSelectionListener((player, attributesChanged) -> { });
             playerTagManager.saveAll();
         }
         if (chatColorManager != null) {
@@ -183,8 +185,10 @@ public final class ChadTag extends JavaPlugin {
                 settings.permissionCheckTicks(), settings.permissionCheckTicks());
         autosaveTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::saveDirty,
                 settings.autosaveTicks(), settings.autosaveTicks());
-        attributeTask = getServer().getScheduler().runTaskTimer(this, attributeManager::refreshActive,
-                settings.attributes().refreshTicks(), settings.attributes().refreshTicks());
+        if (settings.attributes().periodicEnabled()) {
+            attributeTask = getServer().getScheduler().runTaskTimer(this, attributeManager::refreshActive,
+                    settings.attributes().refreshTicks(), settings.attributes().refreshTicks());
+        }
         expirationTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::expireOnline,
                 settings.expirationCheckTicks(), settings.expirationCheckTicks());
     }
@@ -198,6 +202,7 @@ public final class ChadTag extends JavaPlugin {
         }
         if (attributeTask != null) {
             attributeTask.cancel();
+            attributeTask = null;
         }
         if (expirationTask != null) {
             expirationTask.cancel();

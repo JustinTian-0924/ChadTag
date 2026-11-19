@@ -8,6 +8,7 @@ hook:
   placeholderapi-conflict: '<yellow>无法注册 ctag 占位符，请检查是否有其他扩展占用了 ctag 标识。</yellow>'
 
 common:
+  attribute-cache-age: '<dark_gray>本次查看时，距上次核算 {seconds} 秒；以下为该次结果。</dark_gray>'
   none: '<dark_gray>未选择</dark_gray>'
   position:
     prefix: 前缀
@@ -73,7 +74,7 @@ command:
   attributes-online-only: '<red>实际属性只能查询在线玩家。</red>'
   attributes-header: '<gold>{player} 的称号属性</gold>'
   attributes-empty: '<gray>当前没有已启用的属性来源。仅显示的称号不提供属性。</gray>'
-  attributes-result: '<gray>{attribute} | 参考 {reference} | 申请 {requested} | 允许 {allowed} | 实际增加 {applied} | 当前总值 {result} | {state}</gray>'
+  attributes-result: '<gray>{attribute} | 参考 {reference} | 申请 {requested} | 允许 {allowed} | 该次增量 {applied} | 该次总值 {result} | {state}</gray>'
   status-header: '<gold>{player} 的 ChadTag 选择</gold>'
   status-entry: '<gray>{slot}：<white>{value}</white></gray>'
   offline-status: '<yellow>当前显示离线保存记录；权限与选择有效性将在上线时重新检查。</yellow>'
@@ -166,7 +167,7 @@ gui:
     clear-hint: '<gray>只清除此选择位，其余位置保留。</gray>'
     nothing-to-clear: '<gray>此选择位当前为空。</gray>'
     attributes: '<gold>当前称号属性</gold>'
-    attribute-entry: '<gray>{attribute}：增量 {applied}，总值 {result} | {state}</gray>'
+    attribute-entry: '<gray>{attribute}：该次增量 {applied}，该次总值 {result} | {state}</gray>'
     no-attributes: '<gray>当前没有启用称号属性。</gray>'
     browse: '<gold>浏览{position}收藏</gold>'
     progress: '<gray>已解锁 <green>{unlocked}</green> / {total}</gray>'

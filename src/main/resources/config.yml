@@ -39,9 +39,22 @@ expiration-check-interval-ticks: 20
 # Minimum: 10 seconds.
 autosave-interval-seconds: 60
 
-# Recheck active title bonuses when other plugins change base attributes or modifiers.
-# Equipment changes also update through Paper's equipment event. Range: 1-200 ticks.
-attribute-refresh-interval-ticks: 5
+# hybrid: equipment/potion/etc. events plus periodic fallback.
+# periodic: periodic fallback only. title-only: no periodic or optional event refresh.
+# Title attribute selection changes, expiry/revocation, login/respawn and cleanup remain active in every mode.
+attribute-refresh-mode: hybrid
+
+# 300 ticks is about 15 seconds; 600 is about 30 seconds at 20 TPS. Range: 1-72000 ticks.
+# Existing explicit values (including 5) remain valid. Ignored in title-only mode.
+attribute-refresh-interval-ticks: 300
+
+# Optional triggers are used only in hybrid mode; multiple events in one tick are coalesced.
+attribute-event-refresh:
+  equipment: true
+  potion: true
+  sprint: true
+  game-mode: true
+  world-change: true
 
 # Caps apply only to the combined ChadTag contribution, including flat bonuses.
 # Missing fields are unlimited. When both a point and a percent cap exist, the stricter wins.

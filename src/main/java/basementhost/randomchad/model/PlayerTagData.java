@@ -115,4 +115,11 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
     public PlayerTagData withSelectionRechecks(Set<String> updated) {
         return new PlayerTagData(playerId, lastName, grants, selections, nameColor, chatColor, temporaryGrants, updated);
     }
+
+    public boolean sameAttributeSelections(PlayerTagData other) {
+        return other != null && java.util.Objects.equals(selections.get(SelectionSlot.PREFIX_ATTRIBUTES),
+                other.selections.get(SelectionSlot.PREFIX_ATTRIBUTES))
+                && java.util.Objects.equals(selections.get(SelectionSlot.SUFFIX_ATTRIBUTES),
+                other.selections.get(SelectionSlot.SUFFIX_ATTRIBUTES));
+    }
 }

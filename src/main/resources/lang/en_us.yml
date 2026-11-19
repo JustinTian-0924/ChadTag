@@ -8,6 +8,7 @@ hook:
   placeholderapi-conflict: '<yellow>Could not register ctag placeholders. Check whether another expansion uses the ctag identifier.</yellow>'
 
 common:
+  attribute-cache-age: '<dark_gray>At the time of this view, last checked {seconds}s ago; showing that calculation below.</dark_gray>'
   none: '<dark_gray>None</dark_gray>'
   position:
     prefix: Prefix
@@ -73,7 +74,7 @@ command:
   attributes-online-only: '<red>Actual attributes can only be inspected for an online player.</red>'
   attributes-header: '<gold>Title attributes for {player}</gold>'
   attributes-empty: '<gray>No active attribute-source bonuses. Display selections do not grant attributes.</gray>'
-  attributes-result: '<gray>{attribute} | reference {reference} | requested {requested} | allowed {allowed} | applied {applied} | result {result} | {state}</gray>'
+  attributes-result: '<gray>{attribute} | reference {reference} | requested {requested} | allowed {allowed} | calculated bonus {applied} | calculated total {result} | {state}</gray>'
   status-header: '<gold>ChadTag selections for {player}</gold>'
   status-entry: '<gray>{slot}: <white>{value}</white></gray>'
   offline-status: '<yellow>Offline saved selections shown. Permissions and validity are rechecked on login.</yellow>'
@@ -166,7 +167,7 @@ gui:
     clear-hint: '<gray>Only clears this slot; all other slots stay selected.</gray>'
     nothing-to-clear: '<gray>This slot is already empty.</gray>'
     attributes: '<gold>Current title bonuses</gold>'
-    attribute-entry: '<gray>{attribute}: bonus {applied}, total {result} | {state}</gray>'
+    attribute-entry: '<gray>{attribute}: calculated bonus {applied}, calculated total {result} | {state}</gray>'
     no-attributes: '<gray>No title attribute bonuses are active.</gray>'
     browse: '<gold>Browse {position} collection</gold>'
     progress: '<gray>Unlocked <green>{unlocked}</green> / {total}</gray>'

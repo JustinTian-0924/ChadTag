@@ -1,5 +1,5 @@
 name: ChadTag
-version: 0.1.2
+version: 0.1.3
 main: basementhost.randomchad.ChadTag
 api-version: '26.3'
 description: Collectible prefix and suffix tags with independent display and attribute selections.

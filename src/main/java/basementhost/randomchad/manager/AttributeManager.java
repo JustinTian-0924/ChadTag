@@ -5,6 +5,7 @@ import basementhost.randomchad.model.AttributeBonus;
 import basementhost.randomchad.model.AttributeLimit;
 import basementhost.randomchad.model.AttributeReport;
 import basementhost.randomchad.model.AttributeSettings;
+import basementhost.randomchad.model.AttributeRefreshTrigger;
 import basementhost.randomchad.model.AttributeTotals;
 import basementhost.randomchad.model.PlayerTagData;
 import basementhost.randomchad.model.SelectionSlot;
@@ -21,6 +22,8 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -35,10 +38,12 @@ public final class AttributeManager {
     private static final NamespacedKey MODIFIER_KEY = Objects.requireNonNull(NamespacedKey.fromString("chadtag:title_bonus"));
     private final ChadTag plugin;
     private final Map<UUID, Map<NamespacedKey, AppliedAttribute>> applied = new HashMap<>();
-    private final Set<UUID> pending = new HashSet<>();
+    private final Map<UUID, PendingRefresh> pending = new HashMap<>();
+    private final Map<UUID, CachedTotals> desiredCache = new HashMap<>();
+    private final Map<UUID, Long> checkedAt = new HashMap<>();
     private final Set<UUID> refreshing = new HashSet<>();
     private final Set<String> warned = new HashSet<>();
-    private AttributeSettings settings = new AttributeSettings(5, Map.of());
+    private AttributeSettings settings = AttributeSettings.defaults();
 
     public AttributeManager(ChadTag plugin) {
         this.plugin = plugin;
@@ -46,6 +51,8 @@ public final class AttributeManager {
 
     public void configure(AttributeSettings settings) {
         this.settings = settings;
+        desiredCache.clear();
+        pending.clear();
     }
 
     public void refresh(Player player) {
@@ -60,9 +67,19 @@ public final class AttributeManager {
     }
 
     private void refreshLoaded(Player player) {
-        PlayerTagData data = plugin.getPlayerTagManager().reconcileCached(player);
+        // Permissions/expiration have dedicated reconciliation tasks; do not rebuild all player data here.
+        PlayerTagData data = plugin.getPlayerTagManager().getCachedData(player.getUniqueId());
         if (data == null) {
-            remove(player);
+            if (applied.containsKey(player.getUniqueId())) {
+                remove(player);
+            }
+            return;
+        }
+        if (!applied.containsKey(player.getUniqueId())
+                && data.selections().get(SelectionSlot.PREFIX_ATTRIBUTES) == null
+                && data.selections().get(SelectionSlot.SUFFIX_ATTRIBUTES) == null) {
+            desiredCache.remove(player.getUniqueId());
+            checkedAt.remove(player.getUniqueId());
             return;
         }
         Map<NamespacedKey, AttributeTotals> desired = collect(player, data);
@@ -79,19 +96,24 @@ public final class AttributeManager {
         }
         if (current.isEmpty()) {
             applied.remove(player.getUniqueId());
+            desiredCache.remove(player.getUniqueId());
+            checkedAt.remove(player.getUniqueId());
+        } else {
+            checkedAt.put(player.getUniqueId(), System.currentTimeMillis());
         }
     }
 
     private Map<NamespacedKey, AttributeTotals> collect(Player player, PlayerTagData data) {
+        TagDefinition prefix = selectedAttribute(player, data, SelectionSlot.PREFIX_ATTRIBUTES);
+        TagDefinition suffix = selectedAttribute(player, data, SelectionSlot.SUFFIX_ATTRIBUTES);
+        CachedTotals previous = desiredCache.get(player.getUniqueId());
+        if (previous != null && previous.prefix() == prefix && previous.suffix() == suffix) {
+            return previous.totals();
+        }
         Map<NamespacedKey, AttributeTotals> result = new HashMap<>();
         Set<String> counted = new HashSet<>();
-        for (SelectionSlot slot : SelectionSlot.values()) {
-            if (!slot.isAttributes()) {
-                continue;
-            }
-            TagDefinition tag = plugin.getTagManager().find(data.selections().get(slot));
-            if (tag == null || tag.position() != slot.position() || !counted.add(tag.id())
-                    || !plugin.getPlayerTagManager().isUnlocked(player, tag, data)) {
+        for (TagDefinition tag : new TagDefinition[]{prefix, suffix}) {
+            if (tag == null || !counted.add(tag.id())) {
                 continue;
             }
             for (AttributeBonus bonus : tag.attributes()) {
@@ -99,7 +121,15 @@ public final class AttributeManager {
                         (totals == null ? AttributeTotals.empty() : totals).plus(bonus.mode(), bonus.value()));
             }
         }
-        return result;
+        Map<NamespacedKey, AttributeTotals> immutable = Map.copyOf(result);
+        desiredCache.put(player.getUniqueId(), new CachedTotals(prefix, suffix, immutable));
+        return immutable;
+    }
+
+    private TagDefinition selectedAttribute(Player player, PlayerTagData data, SelectionSlot slot) {
+        TagDefinition tag = plugin.getTagManager().find(data.selections().get(slot));
+        return tag != null && tag.position() == slot.position() && tag.hasAttributes()
+                && plugin.getPlayerTagManager().isUnlocked(player, tag, data) ? tag : null;
     }
 
     private AppliedAttribute update(Player player, NamespacedKey key, AttributeTotals totals, AppliedAttribute previous) {
@@ -108,17 +138,27 @@ public final class AttributeManager {
         if (instance == null) {
             return new AppliedAttribute(null, null, new AttributeReport(key, 0, 0, 0, 0, 0, AttributeReport.State.UNSUPPORTED));
         }
-        List<AttributeModifier> outside = instance.getModifiers().stream()
-                .filter(modifier -> !modifier.getKey().equals(MODIFIER_KEY))
-                .sorted(Comparator.comparing(modifier -> modifier.getKey().asString())).toList();
-        AttributeInput input = new AttributeInput(instance.getBaseValue(), outside, totals, settings.limitFor(key));
+        Collection<AttributeModifier> modifiers = instance.getModifiers();
+        double base = instance.getBaseValue();
+        AttributeLimit limit = settings.limitFor(key);
         AttributeModifier owned = instance.getModifier(MODIFIER_KEY);
-        if (previous != null && input.equals(previous.input()) && Objects.equals(owned, previous.modifier())
+        if (previous != null && unchanged(previous.input(), base, modifiers, totals, limit) && Objects.equals(owned, previous.modifier())
                 && previous.report().state() != AttributeReport.State.ERROR
                 && previous.report().state() != AttributeReport.State.BLOCKED
                 && AttributeMath.close(instance.getValue(), previous.report().result())) {
             return previous;
         }
+        // Sort only after a real input change; preserve deterministic floating-point arithmetic.
+        List<AttributeModifier> outside = new ArrayList<>();
+        Map<NamespacedKey, AttributeModifier> outsideByKey = new HashMap<>();
+        for (AttributeModifier modifier : modifiers) {
+            if (!modifier.getKey().equals(MODIFIER_KEY)) {
+                outside.add(modifier);
+                outsideByKey.put(modifier.getKey(), modifier);
+            }
+        }
+        outside.sort(Comparator.comparing(modifier -> modifier.getKey().asString()));
+        AttributeInput input = new AttributeInput(base, List.copyOf(outside), Map.copyOf(outsideByKey), totals, limit);
         if (owned != null) {
             instance.removeModifier(MODIFIER_KEY);
         }
@@ -176,10 +216,16 @@ public final class AttributeManager {
     }
 
     public void refreshActive() {
+        if (!settings.periodicEnabled()) {
+            return;
+        }
         for (UUID playerId : new ArrayList<>(applied.keySet())) {
             Player player = Bukkit.getPlayer(playerId);
             if (player == null) {
                 applied.remove(playerId);
+                desiredCache.remove(playerId);
+                checkedAt.remove(playerId);
+                pending.remove(playerId);
             } else {
                 refresh(player);
             }
@@ -193,23 +239,58 @@ public final class AttributeManager {
     }
 
     public void requestRefresh(Player player) {
+        queueRefresh(player, null);
+    }
+
+    public void requestExternalRefresh(Player player, AttributeRefreshTrigger trigger) {
+        if (settings.allowsEvent(trigger) && relevant(player)) {
+            queueRefresh(player, trigger);
+        }
+    }
+
+    private boolean relevant(Player player) {
+        if (applied.containsKey(player.getUniqueId())) {
+            return true;
+        }
+        PlayerTagData data = plugin.getPlayerTagManager().getCachedData(player.getUniqueId());
+        return data != null && (data.selections().get(SelectionSlot.PREFIX_ATTRIBUTES) != null
+                || data.selections().get(SelectionSlot.SUFFIX_ATTRIBUTES) != null);
+    }
+
+    private void queueRefresh(Player player, AttributeRefreshTrigger trigger) {
         UUID playerId = player.getUniqueId();
-        if (!plugin.isEnabled() || !pending.add(playerId)) {
+        if (!plugin.isEnabled() || !player.isOnline()) {
             return;
         }
+        PendingRefresh queued = pending.get(playerId);
+        if (queued != null) {
+            queued.add(trigger);
+            return;
+        }
+        PendingRefresh ticket = new PendingRefresh();
+        ticket.add(trigger);
+        pending.put(playerId, ticket);
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            pending.remove(playerId);
+            // A stale pre-death/pre-reload task cannot consume a newer request for this UUID.
+            if (!pending.remove(playerId, ticket)) {
+                return;
+            }
             Player current = Bukkit.getPlayer(playerId);
-            if (plugin.isEnabled() && current != null) {
+            if (plugin.isEnabled() && current != null && (ticket.forced
+                    || ticket.triggers.stream().anyMatch(settings::allowsEvent))) {
                 refresh(current);
             }
         });
     }
 
     public List<AttributeReport> reports(Player player) {
-        refresh(player);
         return applied.getOrDefault(player.getUniqueId(), Map.of()).values().stream()
                 .map(AppliedAttribute::report).sorted(Comparator.comparing(report -> report.attribute().asString())).toList();
+    }
+
+    public long reportAgeSeconds(Player player) {
+        Long checked = checkedAt.get(player.getUniqueId());
+        return checked == null ? -1 : Math.max(0, (System.currentTimeMillis() - checked) / 1000);
     }
 
     public void remove(Player player) {
@@ -221,6 +302,9 @@ public final class AttributeManager {
             }
         }
         applied.remove(player.getUniqueId());
+        desiredCache.remove(player.getUniqueId());
+        checkedAt.remove(player.getUniqueId());
+        pending.remove(player.getUniqueId());
         warned.removeIf(key -> key.startsWith(player.getUniqueId() + ":"));
     }
 
@@ -229,6 +313,8 @@ public final class AttributeManager {
             remove(player);
         }
         applied.clear();
+        desiredCache.clear();
+        checkedAt.clear();
         pending.clear();
         warned.clear();
     }
@@ -258,7 +344,42 @@ public final class AttributeManager {
         }
     }
 
-    private record AttributeInput(double base, List<AttributeModifier> outside, AttributeTotals totals, AttributeLimit limit) {
+    private boolean unchanged(AttributeInput previous, double base, Collection<AttributeModifier> modifiers,
+                              AttributeTotals totals, AttributeLimit limit) {
+        if (previous == null || Double.compare(previous.base(), base) != 0
+                || !previous.totals().equals(totals) || !previous.limit().equals(limit)) {
+            return false;
+        }
+        int outsideCount = 0;
+        for (AttributeModifier modifier : modifiers) {
+            if (!modifier.getKey().equals(MODIFIER_KEY)) {
+                outsideCount++;
+                if (!modifier.equals(previous.outsideByKey().get(modifier.getKey()))) {
+                    return false;
+                }
+            }
+        }
+        return outsideCount == previous.outsideByKey().size();
+    }
+
+    private record AttributeInput(double base, List<AttributeModifier> outside,
+                                  Map<NamespacedKey, AttributeModifier> outsideByKey, AttributeTotals totals, AttributeLimit limit) {
+    }
+
+    private record CachedTotals(TagDefinition prefix, TagDefinition suffix, Map<NamespacedKey, AttributeTotals> totals) {
+    }
+
+    private static final class PendingRefresh {
+        private boolean forced;
+        private final Set<AttributeRefreshTrigger> triggers = EnumSet.noneOf(AttributeRefreshTrigger.class);
+
+        private void add(AttributeRefreshTrigger trigger) {
+            if (trigger == null) {
+                forced = true;
+            } else {
+                triggers.add(trigger);
+            }
+        }
     }
 
     private record AppliedAttribute(AttributeInput input, AttributeModifier modifier, AttributeReport report) {

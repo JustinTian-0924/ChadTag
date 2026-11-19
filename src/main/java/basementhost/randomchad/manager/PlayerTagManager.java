@@ -28,7 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 // Access this manager on the server thread; permission checks use the current Bukkit permissions.
 public final class PlayerTagManager {
@@ -39,7 +39,7 @@ public final class PlayerTagManager {
     private final Logger logger;
     private final Map<UUID, PlayerTagData> cache = new HashMap<>();
     private final Set<UUID> dirty = new HashSet<>();
-    private Consumer<Player> selectionListener = player -> { };
+    private BiConsumer<Player, Boolean> selectionListener = (player, attributesChanged) -> { };
     private NameColorSettings nameColors = NameColorSettings.defaults();
     private ChatColorSettings chatColors = ChatColorSettings.defaults();
 
@@ -71,7 +71,7 @@ public final class PlayerTagManager {
         return data;
     }
 
-    public void setSelectionListener(Consumer<Player> listener) {
+    public void setSelectionListener(BiConsumer<Player, Boolean> listener) {
         selectionListener = listener;
     }
 
@@ -213,7 +213,7 @@ public final class PlayerTagManager {
         if (mode.includesAttributes() && !tag.hasAttributes()) {
             throw new IllegalArgumentException("no-attributes");
         }
-        commit(sanitized(player, current, now).withSelection(tag.position(), mode, tag.id()));
+        commit(sanitized(player, current, now).withSelection(tag.position(), mode, tag.id()), mode.includesAttributes());
     }
 
     public void clear(Player player, TagPosition position, SelectionMode mode) throws IOException {
@@ -235,7 +235,7 @@ public final class PlayerTagManager {
             // Invalid selections stop being effective immediately, even if the disk is temporarily unavailable.
             cache.put(updated.playerId(), updated);
             dirty.add(updated.playerId());
-            selectionListener.accept(player);
+            selectionListener.accept(player, !updated.sameAttributeSelections(current));
         }
         return updated;
     }
@@ -326,15 +326,19 @@ public final class PlayerTagManager {
     }
 
     private void commit(PlayerTagData data) throws IOException {
+        commit(data, false);
+    }
+
+    private void commit(PlayerTagData data, boolean forceAttributes) throws IOException {
         store.save(data);
         PlayerTagData previous = cache.put(data.playerId(), data);
         dirty.remove(data.playerId());
         Player online = Bukkit.getPlayer(data.playerId());
-        if (online != null && (previous == null || !previous.selections().equals(data.selections())
+        if (online != null && (forceAttributes || previous == null || !previous.selections().equals(data.selections())
                 || !previous.grants().equals(data.grants()) || !previous.nameColor().equals(data.nameColor())
                 || !previous.chatColor().equals(data.chatColor())
                 || !previous.temporaryGrants().equals(data.temporaryGrants()))) {
-            selectionListener.accept(online);
+            selectionListener.accept(online, forceAttributes || !data.sameAttributeSelections(previous));
         }
     }
 

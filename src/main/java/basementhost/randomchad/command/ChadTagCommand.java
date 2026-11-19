@@ -237,6 +237,11 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         List<AttributeReport> reports = plugin.getAttributeManager().reports(player);
         if (reports.isEmpty()) {
             send(sender, "command.attributes-empty");
+        } else {
+            long age = plugin.getAttributeManager().reportAgeSeconds(player);
+            if (age >= 0) {
+                send(sender, "common.attribute-cache-age", Map.of("seconds", Long.toString(age)));
+            }
         }
         for (AttributeReport report : reports) {
             sender.sendMessage(lang().getMessage("command.attributes-result", Map.of(

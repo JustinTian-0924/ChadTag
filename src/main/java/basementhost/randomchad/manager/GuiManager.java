@@ -552,6 +552,11 @@ public final class GuiManager {
         }
         if (lore.isEmpty()) {
             lore.add(text("gui.home.no-attributes"));
+        } else {
+            long age = plugin.getAttributeManager().reportAgeSeconds(player);
+            if (age >= 0) {
+                lore.add(0, message("common.attribute-cache-age", Map.of("seconds", Long.toString(age)), Map.of()));
+            }
         }
         return lore;
     }

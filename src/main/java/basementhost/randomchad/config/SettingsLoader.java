@@ -3,6 +3,8 @@ package basementhost.randomchad.config;
 import basementhost.randomchad.model.ChadTagSettings;
 import basementhost.randomchad.model.AttributeLimit;
 import basementhost.randomchad.model.AttributeSettings;
+import basementhost.randomchad.model.AttributeRefreshMode;
+import basementhost.randomchad.model.AttributeRefreshTrigger;
 import basementhost.randomchad.model.NameColorSettings;
 import basementhost.randomchad.model.NameColorOption;
 import basementhost.randomchad.model.ChatColorOption;
@@ -25,6 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.EnumSet;
 
 public final class SettingsLoader {
     private SettingsLoader() {
@@ -111,12 +114,24 @@ public final class SettingsLoader {
     }
 
     private static AttributeSettings loadAttributes(YamlConfiguration config) {
-        long refreshTicks = ConfigValues.integer(config, "attribute-refresh-interval-ticks", 5, 1, 200);
+        AttributeRefreshMode mode = AttributeRefreshMode.parse(ConfigValues.text(config, "attribute-refresh-mode", "hybrid"));
+        long refreshTicks = ConfigValues.integer(config, "attribute-refresh-interval-ticks", 300, 1, 72_000);
+        ConfigurationSection eventConfig = config.getConfigurationSection("attribute-event-refresh");
+        if (config.contains("attribute-event-refresh") && (eventConfig == null
+                || !Set.of("equipment", "potion", "sprint", "game-mode", "world-change").containsAll(eventConfig.getKeys(false)))) {
+            throw new IllegalArgumentException("Invalid attribute-event-refresh section.");
+        }
+        Set<AttributeRefreshTrigger> events = EnumSet.noneOf(AttributeRefreshTrigger.class);
+        for (AttributeRefreshTrigger trigger : AttributeRefreshTrigger.values()) {
+            if (eventConfig == null || ConfigValues.bool(eventConfig, trigger.key(), true)) {
+                events.add(trigger);
+            }
+        }
         Map<NamespacedKey, AttributeLimit> limits = new HashMap<>();
         // Older config files receive the same movement cap without being overwritten.
         if (!config.contains("attribute-limits")) {
             limits.put(NamespacedKey.minecraft("movement_speed"), AttributeLimit.movementDefault());
-            return new AttributeSettings(refreshTicks, limits);
+            return new AttributeSettings(mode, refreshTicks, events, limits);
         }
         ConfigurationSection section = config.getConfigurationSection("attribute-limits");
         if (section == null) {
@@ -133,7 +148,7 @@ public final class SettingsLoader {
             limits.put(key, new AttributeLimit(limit(entry, "max-increase"), limit(entry, "max-increase-percent"),
                     limit(entry, "max-decrease"), limit(entry, "max-decrease-percent")));
         }
-        return new AttributeSettings(refreshTicks, limits);
+        return new AttributeSettings(mode, refreshTicks, events, limits);
     }
 
     private static double limit(ConfigurationSection section, String key) {
