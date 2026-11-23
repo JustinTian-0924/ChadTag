@@ -189,7 +189,8 @@ public final class ChadTag extends JavaPlugin {
             attributeTask = getServer().getScheduler().runTaskTimer(this, attributeManager::refreshActive,
                     settings.attributes().refreshTicks(), settings.attributes().refreshTicks());
         }
-        expirationTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::expireOnline,
+        expirationTask = getServer().getScheduler().runTaskTimer(this,
+                () -> playerTagManager.checkTemporaryGrants(settings.expiryReminders(), languageManager),
                 settings.expirationCheckTicks(), settings.expirationCheckTicks());
     }
 

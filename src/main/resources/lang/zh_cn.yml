@@ -43,6 +43,7 @@ common:
     error: '<red>计算失败，请检查控制台</red>'
 
 time:
+  reminder: '<yellow>[ChadTag] 称号「{tag}」即将失效。</yellow> {remaining}'
   remaining: '<aqua>限时授权剩余：{days}天 {hours}时 {minutes}分 {seconds}秒</aqua>'
   expires-at: '<gray>限时授权到期：{time}</gray>'
   renewal:

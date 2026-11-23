@@ -1,15 +1,17 @@
 package basementhost.randomchad.model;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 // Immutable snapshots let a failed save leave the previous player state intact.
 public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, Map<SelectionSlot, String> selections,
                             NameColorSelection nameColor, ChatColorSelection chatColor, Map<String, Long> temporaryGrants,
-                            Set<String> selectionRechecks) {
+                            Set<String> selectionRechecks, Map<String, Long> expiryRemindersSent) {
     public PlayerTagData {
         if (playerId == null || nameColor == null || chatColor == null) {
             throw new IllegalArgumentException("Missing player UUID or color selection.");
@@ -18,14 +20,15 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
         selections = Map.copyOf(selections);
         temporaryGrants = Map.copyOf(temporaryGrants);
         selectionRechecks = Set.copyOf(selectionRechecks);
+        expiryRemindersSent = Map.copyOf(expiryRemindersSent);
     }
 
     public static PlayerTagData empty(UUID playerId) {
-        return new PlayerTagData(playerId, null, Set.of(), Map.of(), NameColorSelection.prefix(), ChatColorSelection.defaults(), Map.of(), Set.of());
+        return new PlayerTagData(playerId, null, Set.of(), Map.of(), NameColorSelection.prefix(), ChatColorSelection.defaults(), Map.of(), Set.of(), Map.of());
     }
 
     public PlayerTagData withName(String name) {
-        return new PlayerTagData(playerId, name, grants, selections, nameColor, chatColor, temporaryGrants, selectionRechecks);
+        return new PlayerTagData(playerId, name, grants, selections, nameColor, chatColor, temporaryGrants, selectionRechecks, expiryRemindersSent);
     }
 
     public PlayerTagData withGrant(String id, boolean granted) {
@@ -35,7 +38,7 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
         } else {
             updated.remove(id);
         }
-        return new PlayerTagData(playerId, lastName, updated, selections, nameColor, chatColor, temporaryGrants, selectionRechecks);
+        return new PlayerTagData(playerId, lastName, updated, selections, nameColor, chatColor, temporaryGrants, selectionRechecks, expiryRemindersSent);
     }
 
     public PlayerTagData withSelection(TagPosition position, SelectionMode mode, String id) {
@@ -54,28 +57,28 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
     }
 
     public PlayerTagData withSelections(Map<SelectionSlot, String> updated) {
-        return new PlayerTagData(playerId, lastName, grants, updated, nameColor, chatColor, temporaryGrants, selectionRechecks);
+        return new PlayerTagData(playerId, lastName, grants, updated, nameColor, chatColor, temporaryGrants, selectionRechecks, expiryRemindersSent);
     }
 
     public PlayerTagData withNameColor(NameColorSelection selection) {
-        return new PlayerTagData(playerId, lastName, grants, selections, selection, chatColor, temporaryGrants, selectionRechecks);
+        return new PlayerTagData(playerId, lastName, grants, selections, selection, chatColor, temporaryGrants, selectionRechecks, expiryRemindersSent);
     }
 
     public PlayerTagData withChatColor(ChatColorSelection selection) {
-        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, selection, temporaryGrants, selectionRechecks);
+        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, selection, temporaryGrants, selectionRechecks, expiryRemindersSent);
     }
 
     public PlayerTagData withTemporaryGrant(String id, long expiresAt) {
         if (!TagDefinition.isValidId(id) || expiresAt <= 0) {
             throw new IllegalArgumentException("Invalid temporary grant.");
         }
-        Map<String, Long> updated = new java.util.HashMap<>(temporaryGrants);
+        Map<String, Long> updated = new HashMap<>(temporaryGrants);
         updated.put(id, expiresAt);
         return withTemporaryGrants(updated);
     }
 
     public PlayerTagData withoutTemporaryGrant(String id) {
-        Map<String, Long> updated = new java.util.HashMap<>(temporaryGrants);
+        Map<String, Long> updated = new HashMap<>(temporaryGrants);
         updated.remove(id);
         return withTemporaryGrants(updated);
     }
@@ -84,13 +87,25 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
         if (temporaryGrants.values().stream().noneMatch(expiresAt -> expiresAt <= now)) {
             return this;
         }
-        Map<String, Long> updated = new java.util.HashMap<>(temporaryGrants);
+        Map<String, Long> updated = new HashMap<>(temporaryGrants);
         updated.entrySet().removeIf(entry -> entry.getValue() <= now);
         return withTemporaryGrants(updated);
     }
 
     private PlayerTagData withTemporaryGrants(Map<String, Long> updated) {
-        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, chatColor, updated, selectionRechecks);
+        Map<String, Long> reminders = expiryRemindersSent;
+        if (!reminders.isEmpty()) {
+            reminders = new HashMap<>(reminders);
+            // A changed deadline starts a fresh reminder cycle. Removed grants have no reminders to keep.
+            reminders.keySet().removeIf(id -> !Objects.equals(temporaryGrants.get(id), updated.get(id)));
+        }
+        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, chatColor, updated, selectionRechecks, reminders);
+    }
+
+    public PlayerTagData withExpiryReminder(String id, long threshold) {
+        Map<String, Long> reminders = new HashMap<>(expiryRemindersSent);
+        reminders.put(id, threshold);
+        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, chatColor, temporaryGrants, selectionRechecks, reminders);
     }
 
     public PlayerTagData expireOffline(long now) {
@@ -113,13 +128,13 @@ public record PlayerTagData(UUID playerId, String lastName, Set<String> grants, 
     }
 
     public PlayerTagData withSelectionRechecks(Set<String> updated) {
-        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, chatColor, temporaryGrants, updated);
+        return new PlayerTagData(playerId, lastName, grants, selections, nameColor, chatColor, temporaryGrants, updated, expiryRemindersSent);
     }
 
     public boolean sameAttributeSelections(PlayerTagData other) {
-        return other != null && java.util.Objects.equals(selections.get(SelectionSlot.PREFIX_ATTRIBUTES),
+        return other != null && Objects.equals(selections.get(SelectionSlot.PREFIX_ATTRIBUTES),
                 other.selections.get(SelectionSlot.PREFIX_ATTRIBUTES))
-                && java.util.Objects.equals(selections.get(SelectionSlot.SUFFIX_ATTRIBUTES),
+                && Objects.equals(selections.get(SelectionSlot.SUFFIX_ATTRIBUTES),
                 other.selections.get(SelectionSlot.SUFFIX_ATTRIBUTES));
     }
 }

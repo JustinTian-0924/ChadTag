@@ -10,9 +10,11 @@ import basementhost.randomchad.model.NameColorOption;
 import basementhost.randomchad.model.ChatColorOption;
 import basementhost.randomchad.model.ChatColorSettings;
 import basementhost.randomchad.model.ChatColorStyle;
+import basementhost.randomchad.model.ExpiryReminderSettings;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.util.ConfigValues;
 import basementhost.randomchad.util.NameColorUtil;
+import basementhost.randomchad.util.TimedGrantMath;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.NamespacedKey;
@@ -44,8 +46,24 @@ public final class SettingsLoader {
                 loadAttributes(config),
                 loadNameColors(config),
                 loadChatColors(config),
-                ConfigValues.integer(config, "expiration-check-interval-ticks", 20, 1, 1200)
+                ConfigValues.integer(config, "expiration-check-interval-ticks", 20, 1, 1200),
+                loadExpiryReminders(config)
         );
+    }
+
+    private static ExpiryReminderSettings loadExpiryReminders(YamlConfiguration config) {
+        ExpiryReminderSettings defaults = ExpiryReminderSettings.defaults();
+        if (!config.contains("expiry-reminders")) {
+            return defaults;
+        }
+        ConfigurationSection section = config.getConfigurationSection("expiry-reminders");
+        if (section == null || !Set.of("enabled", "equipped-only", "before").containsAll(section.getKeys(false))) {
+            throw new IllegalArgumentException("expiry-reminders only accepts enabled, equipped-only and before.");
+        }
+        var thresholds = section.contains("before") ? ConfigValues.texts(section, "before").stream()
+                .map(TimedGrantMath::parseDuration).toList() : defaults.thresholds();
+        return new ExpiryReminderSettings(ConfigValues.bool(section, "enabled", defaults.enabled()),
+                ConfigValues.bool(section, "equipped-only", defaults.equippedOnly()), thresholds);
     }
 
     private static ChatColorSettings loadChatColors(YamlConfiguration config) {

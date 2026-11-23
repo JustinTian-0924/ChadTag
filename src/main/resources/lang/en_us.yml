@@ -43,6 +43,7 @@ common:
     error: '<red>Calculation failed; check the console</red>'
 
 time:
+  reminder: '<yellow>[ChadTag] Your title {tag} will expire soon.</yellow> {remaining}'
   remaining: '<aqua>Temporary grant remaining: {days}d {hours}h {minutes}m {seconds}s</aqua>'
   expires-at: '<gray>Temporary grant expires: {time}</gray>'
   renewal:

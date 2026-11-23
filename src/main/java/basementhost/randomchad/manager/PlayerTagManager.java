@@ -1,5 +1,7 @@
 package basementhost.randomchad.manager;
 
+import basementhost.randomchad.lang.LanguageManager;
+import basementhost.randomchad.model.ExpiryReminderSettings;
 import basementhost.randomchad.model.PlayerTagData;
 import basementhost.randomchad.model.SelectionMode;
 import basementhost.randomchad.model.SelectionSlot;
@@ -14,6 +16,8 @@ import basementhost.randomchad.model.ChatColorSelection;
 import basementhost.randomchad.model.ChatColorSettings;
 import basementhost.randomchad.storage.PlayerDataStore;
 import basementhost.randomchad.util.TimedGrantMath;
+import basementhost.randomchad.util.TimedTagText;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
@@ -23,6 +27,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -126,7 +131,7 @@ public final class PlayerTagManager {
     private boolean isUnlocked(Player player, TagDefinition tag, PlayerTagData data, long now) {
         return tag.enabled() && (data.grants().contains(tag.id())
                 || TimedGrantMath.active(data.temporaryGrants().get(tag.id()), now)
-                || (!tag.permission().isEmpty() && player.hasPermission(tag.permission())));
+                || hasTagPermission(player, tag));
     }
 
     public String unlockSource(Player player, TagDefinition tag, PlayerTagData data) {
@@ -134,7 +139,7 @@ public final class PlayerTagManager {
             return "disabled";
         }
         boolean grant = data.grants().contains(tag.id());
-        boolean permission = !tag.permission().isEmpty() && player.hasPermission(tag.permission());
+        boolean permission = hasTagPermission(player, tag);
         boolean temporary = TimedGrantMath.active(data.temporaryGrants().get(tag.id()), System.currentTimeMillis());
         if (temporary) {
             return grant || permission ? "multiple" : "temporary";
@@ -143,6 +148,10 @@ public final class PlayerTagManager {
             return "both";
         }
         return grant ? "grant" : permission ? "permission" : "locked";
+    }
+
+    private boolean hasTagPermission(Player player, TagDefinition tag) {
+        return !tag.permission().isEmpty() && player.hasPermission(tag.permission());
     }
 
     public boolean grant(OfflinePlayer player, TagDefinition tag) throws IOException {
@@ -253,13 +262,49 @@ public final class PlayerTagManager {
         }
     }
 
-    public void expireOnline() {
+    public void checkTemporaryGrants(ExpiryReminderSettings reminders, LanguageManager language) {
         long now = System.currentTimeMillis();
         for (Player player : Bukkit.getOnlinePlayers()) {
             PlayerTagData data = cache.get(player.getUniqueId());
-            if (data != null && data.temporaryGrants().values().stream().anyMatch(expiresAt -> expiresAt <= now)) {
-                reconcileCached(player);
+            if (data == null || data.temporaryGrants().isEmpty()) {
+                continue;
             }
+            if (data.temporaryGrants().values().stream().anyMatch(expiresAt -> expiresAt <= now)) {
+                data = reconcileCached(player);
+            }
+            if (reminders.enabled() && !reminders.thresholds().isEmpty()
+                    && (!reminders.equippedOnly() || !data.selections().isEmpty())) {
+                sendExpiryReminders(player, data, reminders, language, now);
+            }
+        }
+    }
+
+    private void sendExpiryReminders(Player player, PlayerTagData data, ExpiryReminderSettings reminders,
+                                     LanguageManager language, long now) {
+        PlayerTagData updated = data;
+        List<Component> messages = null;
+        for (var grant : data.temporaryGrants().entrySet()) {
+            String id = grant.getKey();
+            long threshold = reminders.dueThreshold(grant.getValue() - now, data.expiryRemindersSent().getOrDefault(id, 0L));
+            if (threshold == 0 || data.grants().contains(id)
+                    || (reminders.equippedOnly() && !data.selections().containsValue(id))) {
+                continue;
+            }
+            TagDefinition tag = tags.find(id);
+            if (tag == null || !tag.enabled() || hasTagPermission(player, tag)) {
+                continue;
+            }
+            if (messages == null) {
+                messages = new ArrayList<>();
+            }
+            messages.add(TimedTagText.reminder(language, tag.name(), grant.getValue(), now));
+            updated = updated.withExpiryReminder(id, threshold);
+        }
+        if (messages != null) {
+            // Use the normal save cycle without notifying attribute or display listeners.
+            cache.put(updated.playerId(), updated);
+            dirty.add(updated.playerId());
+            messages.forEach(player::sendMessage);
         }
     }
 
@@ -307,7 +352,7 @@ public final class PlayerTagManager {
             if (tag != null && tag.position() == slot.position() && isUnlocked(player, tag, current, now)
                     // A new offline grant must not hide a lapse; permission sources are resolved only on join.
                     && (!current.selectionRechecks().contains(tag.id())
-                    || (!tag.permission().isEmpty() && player.hasPermission(tag.permission())))
+                    || hasTagPermission(player, tag))
                     && (!slot.isAttributes() || tag.hasAttributes())) {
                 valid.put(slot, tag.id());
             }

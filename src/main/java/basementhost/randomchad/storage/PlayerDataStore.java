@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -87,7 +88,7 @@ public final class PlayerDataStore {
                 String colorId = section.contains("color") ? ConfigValues.text(section, "color", null) : null;
                 chatColor = new ChatColorSelection(ChatColorMode.parse(ConfigValues.text(section, "mode", null)), colorId);
             }
-            Map<String, Long> temporaryGrants = new java.util.HashMap<>();
+            Map<String, Long> temporaryGrants = new HashMap<>();
             if (version >= 4 || yaml.contains("temporary-grants")) {
                 ConfigurationSection section = yaml.getConfigurationSection("temporary-grants");
                 if (section == null) {
@@ -110,7 +111,25 @@ public final class PlayerDataStore {
                 rechecks = new HashSet<>(ConfigValues.texts(yaml, "selection-rechecks"));
                 rechecks.forEach(this::requireId);
             }
-            return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor, temporaryGrants, rechecks);
+            Map<String, Long> expiryRemindersSent = new HashMap<>();
+            if (yaml.contains("expiry-reminders-sent")) {
+                ConfigurationSection section = yaml.getConfigurationSection("expiry-reminders-sent");
+                if (section == null) {
+                    throw new IllegalArgumentException("expiry-reminders-sent must be a section.");
+                }
+                for (String id : section.getKeys(false)) {
+                    requireId(id);
+                    Object value = section.get(id);
+                    if (!(value instanceof Integer || value instanceof Long) || ((Number) value).longValue() <= 0) {
+                        throw new IllegalArgumentException("Invalid stored expiry reminder threshold: " + id);
+                    }
+                    if (temporaryGrants.containsKey(id)) {
+                        expiryRemindersSent.put(id, ((Number) value).longValue());
+                    }
+                }
+            }
+            return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor, temporaryGrants, rechecks,
+                    expiryRemindersSent);
         } catch (InvalidConfigurationException | IllegalArgumentException exception) {
             // Never replace an unreadable profile with empty progress.
             throw new IOException("Cannot read " + file + ": " + exception.getMessage(), exception);
@@ -135,6 +154,8 @@ public final class PlayerDataStore {
         data.temporaryGrants().entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> yaml.set("temporary-grants." + entry.getKey(), entry.getValue()));
         yaml.set("selection-rechecks", data.selectionRechecks().stream().sorted().toList());
+        data.expiryRemindersSent().entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> yaml.set("expiry-reminders-sent." + entry.getKey(), entry.getValue()));
         AtomicFileWriter.write(file(data.playerId()), yaml.saveToString());
     }
 

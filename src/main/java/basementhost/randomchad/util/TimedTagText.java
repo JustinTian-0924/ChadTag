@@ -23,10 +23,19 @@ public final class TimedTagText {
             return List.of();
         }
         long seconds = TimedGrantMath.remainingSeconds(expiresAt, now);
-        return List.of(language.getMessage("time.remaining", Map.of("days", Long.toString(seconds / 86_400),
-                        "hours", Long.toString(seconds / 3_600 % 24), "minutes", Long.toString(seconds / 60 % 60),
-                        "seconds", Long.toString(seconds % 60))),
+        return List.of(remaining(language, seconds),
                 language.getMessage("time.expires-at", Map.of("time", expiresAt(expiresAt))));
+    }
+
+    public static Component reminder(LanguageManager language, String tagName, long expiresAt, long now) {
+        Component remaining = remaining(language, TimedGrantMath.remainingSeconds(expiresAt, now));
+        return language.getMessage("time.reminder", Map.of("tag", tagName), Map.of("remaining", remaining));
+    }
+
+    private static Component remaining(LanguageManager language, long seconds) {
+        return language.getMessage("time.remaining", Map.of("days", Long.toString(seconds / 86_400),
+                "hours", Long.toString(seconds / 3_600 % 24), "minutes", Long.toString(seconds / 60 % 60),
+                "seconds", Long.toString(seconds % 60)));
     }
 
     public static String expiresAt(long epochMillis) {
