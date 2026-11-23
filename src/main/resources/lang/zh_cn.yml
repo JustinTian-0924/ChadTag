@@ -8,6 +8,9 @@ hook:
   placeholderapi-conflict: '<yellow>无法注册 ctag 占位符，请检查是否有其他扩展占用了 ctag 标识。</yellow>'
 
 common:
+  category:
+    label: '<gray>分类 · {category}</gray>'
+    uncategorized: '<gray>未分类</gray>'
   attribute-cache-age: '<dark_gray>本次查看时，距上次核算 {seconds} 秒；以下为该次结果。</dark_gray>'
   none: '<dark_gray>未选择</dark_gray>'
   position:
@@ -159,6 +162,7 @@ gui:
   title:
     home: '<gold>ChadTag · 我的称号</gold>'
     catalog: '<gold>{position}收藏 · {page}/{pages}</gold>'
+    categories: '<gold>{position}分类 · {page}/{pages}</gold>'
     mode: '<gold>使用方式 · {name}</gold>'
   home:
     slot: '<gold>{slot}</gold>'
@@ -175,11 +179,21 @@ gui:
     browse-hint: '<yellow>点击浏览称号并选择使用方式。</yellow>'
   catalog:
     empty: '<gray>没有符合条件的称号</gray>'
-    empty-hint: '<gray>可以切换筛选，或浏览另一侧称号。</gray>'
+    empty-hint: '<gray>可以切换分类、解锁筛选，或浏览另一侧。</gray>'
     filter: '<gold>筛选：{filter}</gold>'
     filter-next: '<yellow>点击切换为：{filter}</yellow>'
     switch: '<gold>浏览{position}</gold>'
     current: '<gold>这一侧的当前选择</gold>'
+  categories:
+    open: '<gold>分类与排序</gold>'
+    all: '<gold>所有分类</gold>'
+    empty: '<gray>这一侧没有自定义分类。</gray>'
+    choose: '<yellow>点击查看该分类的称号。</yellow>'
+    current-sort: '<gold>排序 · {sort}</gold>'
+    next-sort: '<yellow>点击切换为 {sort}</yellow>'
+  sort:
+    status: 使用状态优先
+    configured: 按配置顺序
   filter:
     all: 全部称号
     unlocked: 已解锁

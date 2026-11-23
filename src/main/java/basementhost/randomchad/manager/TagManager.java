@@ -2,6 +2,8 @@ package basementhost.randomchad.manager;
 
 import basementhost.randomchad.model.AttributeBonus;
 import basementhost.randomchad.model.BonusMode;
+import basementhost.randomchad.model.TagCatalog;
+import basementhost.randomchad.model.TagCategory;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.TagPosition;
 import basementhost.randomchad.util.ConfigValues;
@@ -18,7 +20,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,18 +29,19 @@ import java.util.HashSet;
 import java.util.Set;
 
 public final class TagManager {
-    private Map<String, TagDefinition> definitions = Map.of();
+    private TagCatalog catalog = new TagCatalog(Map.of(), Map.of());
 
-    public Map<String, TagDefinition> load(File file) throws IOException, InvalidConfigurationException {
+    public TagCatalog load(File file) throws IOException, InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.load(file);
         ConfigValues.integer(yaml, "schema-version", 1, 1, 1);
+        Map<String, TagCategory> categories = loadCategories(yaml);
         ConfigurationSection tags = yaml.getConfigurationSection("tags");
         if (tags == null) {
             throw new IllegalArgumentException("tags.yml requires a 'tags' section (use tags: {} for an empty catalog).");
         }
 
-        Map<String, TagDefinition> loaded = new LinkedHashMap<>();
+        List<TagDefinition> loaded = new ArrayList<>();
         for (String id : tags.getKeys(false)) {
             if (!TagDefinition.isValidId(id)) {
                 throw new IllegalArgumentException("Invalid tag ID: " + id + ". Use lowercase letters, digits, _ or -.");
@@ -63,7 +67,11 @@ public final class TagManager {
                 if (icon == null || !icon.isItem() || icon.isAir()) {
                     throw new IllegalArgumentException("icon must name a non-air item material.");
                 }
-                loaded.put(id, new TagDefinition(
+                String category = ConfigValues.text(tag, "category", "").trim();
+                if (!category.isEmpty() && !categories.containsKey(category)) {
+                    throw new IllegalArgumentException("Unknown category: " + category);
+                }
+                loaded.add(new TagDefinition(
                         id,
                         position,
                         ConfigValues.text(tag, "name", id),
@@ -73,13 +81,56 @@ public final class TagManager {
                         ConfigValues.text(tag, "unlock-hint", ""),
                         permission,
                         ConfigValues.bool(tag, "enabled", true),
-                        loadAttributes(tag)
+                        loadAttributes(tag),
+                        category,
+                        (int) ConfigValues.integer(tag, "order", 0, Integer.MIN_VALUE, Integer.MAX_VALUE)
                 ));
             } catch (IllegalArgumentException exception) {
                 throw new IllegalArgumentException("Tag '" + id + "': " + exception.getMessage(), exception);
             }
         }
-        return Collections.unmodifiableMap(loaded);
+        Map<String, Integer> categoryIndex = new HashMap<>();
+        for (String id : categories.keySet()) {
+            categoryIndex.put(id, categoryIndex.size());
+        }
+        // Java's stable sort keeps YAML declaration order when ranks match.
+        loaded.sort(Comparator.comparingInt((TagDefinition tag) -> categoryIndex.getOrDefault(tag.category(), categories.size()))
+                .thenComparingInt(TagDefinition::order));
+        Map<String, TagDefinition> sorted = new LinkedHashMap<>();
+        for (TagDefinition tag : loaded) {
+            sorted.put(tag.id(), tag);
+        }
+        return new TagCatalog(categories, sorted);
+    }
+
+    private Map<String, TagCategory> loadCategories(YamlConfiguration yaml) {
+        if (!yaml.contains("categories")) {
+            return Map.of();
+        }
+        ConfigurationSection section = yaml.getConfigurationSection("categories");
+        if (section == null) {
+            throw new IllegalArgumentException("categories must be a section (use categories: {} for no categories).");
+        }
+        List<TagCategory> categories = new ArrayList<>();
+        for (String id : section.getKeys(false)) {
+            ConfigurationSection entry = section.getConfigurationSection(id);
+            try {
+                if (entry == null || !Set.of("name", "icon", "order").containsAll(entry.getKeys(false))) {
+                    throw new IllegalArgumentException("Category must be a section with only name, icon and order.");
+                }
+                categories.add(new TagCategory(id, ConfigValues.text(entry, "name", id),
+                        Material.matchMaterial(ConfigValues.text(entry, "icon", "BOOK")),
+                        (int) ConfigValues.integer(entry, "order", 0, Integer.MIN_VALUE, Integer.MAX_VALUE)));
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Category '" + id + "': " + exception.getMessage(), exception);
+            }
+        }
+        categories.sort(Comparator.comparingInt(TagCategory::order));
+        Map<String, TagCategory> sorted = new LinkedHashMap<>();
+        for (TagCategory category : categories) {
+            sorted.put(category.id(), category);
+        }
+        return sorted;
     }
 
     private List<AttributeBonus> loadAttributes(ConfigurationSection tag) {
@@ -107,15 +158,23 @@ public final class TagManager {
         return List.copyOf(result);
     }
 
-    public void replaceAll(Map<String, TagDefinition> loaded) {
-        definitions = Collections.unmodifiableMap(new LinkedHashMap<>(loaded));
+    public void replaceAll(TagCatalog loaded) {
+        catalog = loaded;
     }
 
     public TagDefinition find(String id) {
-        return id == null ? null : definitions.get(id);
+        return id == null ? null : catalog.definitions().get(id);
     }
 
     public Collection<TagDefinition> all() {
-        return definitions.values();
+        return catalog.definitions().values();
+    }
+
+    public Collection<TagCategory> categories() {
+        return catalog.categories().values();
+    }
+
+    public TagCategory category(String id) {
+        return catalog.categories().get(id);
     }
 }

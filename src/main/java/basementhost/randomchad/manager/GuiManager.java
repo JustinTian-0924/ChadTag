@@ -1,8 +1,9 @@
 package basementhost.randomchad.manager;
 
 import basementhost.randomchad.ChadTag;
+import basementhost.randomchad.gui.CatalogSort;
+import basementhost.randomchad.gui.CatalogView;
 import basementhost.randomchad.gui.MenuAction;
-import basementhost.randomchad.gui.MenuFilter;
 import basementhost.randomchad.gui.MenuItems;
 import basementhost.randomchad.gui.TagMenuHolder;
 import basementhost.randomchad.model.AttributeBonus;
@@ -10,6 +11,7 @@ import basementhost.randomchad.model.AttributeReport;
 import basementhost.randomchad.model.PlayerTagData;
 import basementhost.randomchad.model.SelectionMode;
 import basementhost.randomchad.model.SelectionSlot;
+import basementhost.randomchad.model.TagCategory;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.TagPosition;
 import basementhost.randomchad.model.NameColorMode;
@@ -36,9 +38,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.logging.Level;
 
 public final class GuiManager {
@@ -55,7 +60,7 @@ public final class GuiManager {
         }
         PlayerTagData data = players().reconcile(player);
         TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.HOME,
-                null, MenuFilter.ALL, 0, null, text("gui.title.home"));
+                null, 0, null, text("gui.title.home"));
         fill(menu, 0, 54);
         int[] selectedSlots = {10, 12, 14, 16};
         int[] clearSlots = {19, 21, 23, 25};
@@ -102,7 +107,7 @@ public final class GuiManager {
         int pages = Math.max(1, (options.size() + 26) / 27);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
         TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.CHAT_COLORS,
-                null, MenuFilter.ALL, page, null, message("gui.chatcolor.title",
+                null, page, null, message("gui.chatcolor.title",
                 Map.of("page", Integer.toString(page + 1), "pages", Integer.toString(pages)), Map.of()));
         fill(menu, 0, 54);
         menu.set(4, item(Material.PAPER, "gui.chatcolor.preview", List.of(
@@ -205,7 +210,7 @@ public final class GuiManager {
         int pages = Math.max(1, (options.size() + 26) / 27);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
         TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.NAME_COLORS,
-                null, MenuFilter.ALL, page, null, message("gui.namecolor.title",
+                null, page, null, message("gui.namecolor.title",
                 Map.of("page", Integer.toString(page + 1), "pages", Integer.toString(pages)), Map.of()));
         fill(menu, 0, 54);
         NameColorManager.EffectiveColor effective = colors.resolve(player, data, colors.display(data, SelectionSlot.PREFIX_DISPLAY));
@@ -285,29 +290,39 @@ public final class GuiManager {
     }
 
     public void openCatalog(Player player, TagPosition position) throws IOException {
-        openCatalog(player, position, MenuFilter.ALL, 0);
+        openCatalog(player, CatalogView.initial(position));
     }
 
-    private void openCatalog(Player player, TagPosition position, MenuFilter filter, int requestedPage) throws IOException {
+    private void openCatalog(Player player, CatalogView view) throws IOException {
         if (!canUse(player)) {
             return;
         }
         PlayerTagData data = players().reconcile(player);
-        List<TagDefinition> entries = plugin.getTagManager().all().stream()
-                .filter(tag -> tag.enabled() && tag.position() == position
-                        && filter.accepts(players().isUnlocked(player, tag, data)))
-                .sorted(Comparator.comparingInt((TagDefinition tag) -> data.selections().containsValue(tag.id()) ? 0
-                        : players().isUnlocked(player, tag, data) ? 1 : 2)).toList();
+        TagPosition position = view.position();
+        List<CatalogEntry> entries = new ArrayList<>();
+        for (TagDefinition tag : plugin.getTagManager().all()) {
+            if (!tag.enabled() || tag.position() != position || !view.includesCategory(tag.category())) {
+                continue;
+            }
+            boolean unlocked = players().isUnlocked(player, tag, data);
+            if (view.filter().accepts(unlocked)) {
+                int status = unlocked ? (data.selections().containsValue(tag.id()) ? 0 : 1) : 2;
+                entries.add(new CatalogEntry(tag, status));
+            }
+        }
+        if (view.sort() == CatalogSort.STATUS) {
+            entries.sort(Comparator.comparingInt(CatalogEntry::status));
+        }
         int pages = Math.max(1, (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
-        int page = Math.max(0, Math.min(requestedPage, pages - 1));
+        int page = Math.max(0, Math.min(view.page(), pages - 1));
         Component title = message("gui.title.catalog", Map.of("page", Integer.toString(page + 1), "pages", Integer.toString(pages)),
                 Map.of("position", text("common.position." + position.key())));
         TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.CATALOG,
-                position, filter, page, null, title);
+                view.withPage(page), page, null, title);
         fill(menu, 45, 54);
         int start = page * PAGE_SIZE;
         for (int index = start; index < Math.min(start + PAGE_SIZE, entries.size()); index++) {
-            TagDefinition tag = entries.get(index);
+            TagDefinition tag = entries.get(index).tag();
             menu.set(index - start, tagItem(player, data, tag, true), MenuAction.choose(tag.id()));
         }
         if (entries.isEmpty()) {
@@ -316,8 +331,8 @@ public final class GuiManager {
         menu.set(45, item(page == 0 ? Material.GRAY_DYE : Material.ARROW, "gui.previous", List.of()),
                 page == 0 ? null : MenuAction.navigate(MenuAction.Type.PREVIOUS));
         menu.set(46, item(Material.OAK_DOOR, "gui.home-button", List.of()), MenuAction.navigate(MenuAction.Type.HOME));
-        Component filterName = message("gui.catalog.filter", Map.of(), Map.of("filter", text("gui.filter." + filter.key())));
-        Component filterHint = message("gui.catalog.filter-next", Map.of(), Map.of("filter", text("gui.filter." + filter.next().key())));
+        Component filterName = message("gui.catalog.filter", Map.of(), Map.of("filter", text("gui.filter." + view.filter().key())));
+        Component filterHint = message("gui.catalog.filter-next", Map.of(), Map.of("filter", text("gui.filter." + view.filter().next().key())));
         menu.set(47, MenuItems.create(Material.HOPPER, filterName, List.of(filterHint), false), MenuAction.navigate(MenuAction.Type.FILTER));
         TagPosition other = position == TagPosition.PREFIX ? TagPosition.SUFFIX : TagPosition.PREFIX;
         Component switchName = message("gui.catalog.switch", Map.of(), Map.of("position", text("common.position." + other.key())));
@@ -327,10 +342,72 @@ public final class GuiManager {
                 message("gui.mode.current-attributes", Map.of(), Map.of("name", selectedName(data, attributeSlot(position)))),
                 preview(player, data))), null);
         menu.set(50, item(Material.CLOCK, "gui.refresh", List.of(text("gui.refresh-hint"))), MenuAction.navigate(MenuAction.Type.REFRESH));
+        menu.set(51, item(Material.BOOKSHELF, "gui.categories.open", List.of(
+                message("common.category.label", Map.of(), Map.of("category", categoryLabel(view.categoryId()))),
+                message("gui.categories.current-sort", Map.of(), Map.of("sort", text("gui.sort." + view.sort().key()))))),
+                MenuAction.navigate(MenuAction.Type.CATEGORIES));
         menu.set(52, item(page + 1 >= pages ? Material.GRAY_DYE : Material.ARROW, "gui.next", List.of()),
                 page + 1 >= pages ? null : MenuAction.navigate(MenuAction.Type.NEXT));
         menu.set(53, item(Material.BARRIER, "gui.close", List.of()), MenuAction.navigate(MenuAction.Type.CLOSE));
         player.openInventory(menu.getInventory());
+    }
+
+    private record CatalogEntry(TagDefinition tag, int status) {
+    }
+
+    private void openCategories(Player player, CatalogView view, int requestedPage) {
+        if (!canUse(player)) {
+            return;
+        }
+        Set<String> available = new HashSet<>();
+        for (TagDefinition tag : plugin.getTagManager().all()) {
+            if (tag.enabled() && tag.position() == view.position()) {
+                available.add(tag.category());
+            }
+        }
+        List<TagCategory> categories = plugin.getTagManager().categories().stream()
+                .filter(category -> available.contains(category.id())).toList();
+        int pages = Math.max(1, (categories.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        int page = Math.max(0, Math.min(requestedPage, pages - 1));
+        Component title = message("gui.title.categories", Map.of("page", Integer.toString(page + 1), "pages", Integer.toString(pages)),
+                Map.of("position", text("common.position." + view.position().key())));
+        TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.CATEGORIES, view, page, null, title);
+        fill(menu, 45, 54);
+        int start = page * PAGE_SIZE;
+        for (int index = start; index < Math.min(start + PAGE_SIZE, categories.size()); index++) {
+            TagCategory category = categories.get(index);
+            addCategoryButton(menu, index - start, category.icon(), category.id());
+        }
+        if (categories.isEmpty()) {
+            menu.set(22, item(Material.GLASS_BOTTLE, "gui.categories.empty", List.of()), null);
+        }
+        menu.set(45, item(page == 0 ? Material.GRAY_DYE : Material.ARROW, "gui.previous", List.of()),
+                page == 0 ? null : MenuAction.navigate(MenuAction.Type.PREVIOUS));
+        menu.set(46, item(Material.ARROW, "gui.back", List.of()), MenuAction.navigate(MenuAction.Type.BACK));
+        addCategoryButton(menu, 47, Material.BOOKSHELF, null);
+        if (available.contains("")) {
+            addCategoryButton(menu, 48, Material.PAPER, "");
+        }
+        Component sortName = message("gui.categories.current-sort", Map.of(), Map.of("sort", text("gui.sort." + view.sort().key())));
+        Component sortHint = message("gui.categories.next-sort", Map.of(), Map.of("sort", text("gui.sort." + view.sort().next().key())));
+        menu.set(49, MenuItems.create(Material.COMPARATOR, sortName, List.of(sortHint), false), MenuAction.navigate(MenuAction.Type.SORT));
+        menu.set(52, item(page + 1 >= pages ? Material.GRAY_DYE : Material.ARROW, "gui.next", List.of()),
+                page + 1 >= pages ? null : MenuAction.navigate(MenuAction.Type.NEXT));
+        menu.set(53, item(Material.BARRIER, "gui.close", List.of()), MenuAction.navigate(MenuAction.Type.CLOSE));
+        player.openInventory(menu.getInventory());
+    }
+
+    private void addCategoryButton(TagMenuHolder menu, int slot, Material icon, String id) {
+        menu.set(slot, MenuItems.create(icon, categoryLabel(id), List.of(text("gui.categories.choose")),
+                Objects.equals(id, menu.catalog().categoryId())), MenuAction.category(id));
+    }
+
+    private Component categoryLabel(String id) {
+        if (id == null) {
+            return text("gui.categories.all");
+        }
+        TagCategory category = plugin.getTagManager().category(id);
+        return category == null ? text("common.category.uncategorized") : Component.text(category.name(), NamedTextColor.GOLD);
     }
 
     private void openMode(Player player, TagMenuHolder origin, String id) throws IOException {
@@ -338,13 +415,13 @@ public final class GuiManager {
             return;
         }
         PlayerTagData data = players().reconcile(player);
-        TagDefinition tag = availableTag(player, data, origin.position(), id);
+        TagDefinition tag = availableTag(player, data, origin.catalog().position(), id);
         if (tag == null) {
-            openCatalog(player, origin.position(), origin.filter(), origin.page());
+            openCatalog(player, origin.catalog());
             return;
         }
         TagMenuHolder menu = new TagMenuHolder(player.getUniqueId(), TagMenuHolder.Screen.MODE,
-                tag.position(), origin.filter(), origin.page(), id,
+                origin.catalog(), 0, id,
                 message("gui.title.mode", Map.of("name", tag.name()), Map.of()));
         fill(menu, 0, 27);
         menu.set(4, tagItem(player, data, tag, false), null);
@@ -391,7 +468,8 @@ public final class GuiManager {
             try {
                 switch (menu.screen()) {
                     case HOME -> openHome(player);
-                    case CATALOG -> openCatalog(player, menu.position(), menu.filter(), menu.page());
+                    case CATALOG -> openCatalog(player, menu.catalog());
+                    case CATEGORIES -> openCategories(player, menu.catalog(), menu.page());
                     case MODE -> openMode(player, menu, menu.tagId());
                     case NAME_COLORS -> openNameColors(player, menu.page());
                     case CHAT_COLORS -> openChatColors(player, menu.page());
@@ -417,7 +495,11 @@ public final class GuiManager {
         try {
             switch (action.type()) {
                 case HOME -> openHome(player);
-                case BROWSE -> openCatalog(player, action.position(), menu.filter(), 0);
+                case BROWSE -> openCatalog(player, menu.catalog() == null ? CatalogView.initial(action.position())
+                        : menu.catalog().withPosition(action.position()));
+                case CATEGORIES -> openCategories(player, menu.catalog(), 0);
+                case CATEGORY -> openCatalog(player, menu.catalog().withCategory(action.id()));
+                case SORT -> openCatalog(player, menu.catalog().withNextSort());
                 case OPEN_MODE -> openMode(player, menu, action.id());
                 case EQUIP -> equip(player, menu, action.mode());
                 case CLEAR -> {
@@ -431,12 +513,14 @@ public final class GuiManager {
                         openNameColors(player, page);
                     } else if (menu.screen() == TagMenuHolder.Screen.CHAT_COLORS) {
                         openChatColors(player, page);
+                    } else if (menu.screen() == TagMenuHolder.Screen.CATEGORIES) {
+                        openCategories(player, menu.catalog(), page);
                     } else {
-                        openCatalog(player, menu.position(), menu.filter(), page);
+                        openCatalog(player, menu.catalog().withPage(page));
                     }
                 }
-                case FILTER -> openCatalog(player, menu.position(), menu.filter().next(), 0);
-                case BACK -> openCatalog(player, menu.position(), menu.filter(), menu.page());
+                case FILTER -> openCatalog(player, menu.catalog().withNextFilter());
+                case BACK -> openCatalog(player, menu.catalog());
                 case REFRESH -> {
                     if (menu.screen() == TagMenuHolder.Screen.HOME) {
                         openHome(player);
@@ -445,7 +529,7 @@ public final class GuiManager {
                     } else if (menu.screen() == TagMenuHolder.Screen.CHAT_COLORS) {
                         openChatColors(player, menu.page());
                     } else {
-                        openCatalog(player, menu.position(), menu.filter(), menu.page());
+                        openCatalog(player, menu.catalog());
                     }
                 }
                 case CLOSE -> player.closeInventory();
@@ -478,13 +562,13 @@ public final class GuiManager {
 
     private void equip(Player player, TagMenuHolder menu, SelectionMode mode) throws IOException {
         PlayerTagData data = players().reconcile(player);
-        TagDefinition tag = availableTag(player, data, menu.position(), menu.tagId());
+        TagDefinition tag = availableTag(player, data, menu.catalog().position(), menu.tagId());
         if (tag != null) {
             players().equip(player, tag, mode);
             player.sendMessage(message("command.equipped", Map.of("id", tag.id(), "name", tag.name()),
                     Map.of("mode", text("common.mode." + mode.key()))));
         }
-        openCatalog(player, menu.position(), menu.filter(), menu.page());
+        openCatalog(player, menu.catalog());
     }
 
     private TagDefinition availableTag(Player player, PlayerTagData data, TagPosition position, String id) {
@@ -502,6 +586,7 @@ public final class GuiManager {
     private ItemStack tagItem(Player player, PlayerTagData data, TagDefinition tag, boolean chooseHint) {
         List<Component> lore = new ArrayList<>();
         lore.add(message("gui.tag.preview", Map.of(), Map.of("display", plugin.getLanguageManager().render(tag.display()))));
+        lore.add(message("common.category.label", Map.of(), Map.of("category", categoryLabel(tag.category()))));
         for (String line : tag.description()) {
             lore.add(plugin.getLanguageManager().render(line));
         }

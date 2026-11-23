@@ -15,14 +15,17 @@ public record TagDefinition(
         String unlockHint,
         String permission,
         boolean enabled,
-        List<AttributeBonus> attributes
+        List<AttributeBonus> attributes,
+        String category,
+        int order
 ) {
     private static final Pattern VALID_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,63}");
 
     public TagDefinition {
         if (!isValidId(id) || position == null || name == null || name.isBlank()
                 || display == null || display.isBlank() || icon == null || !icon.isItem() || icon.isAir()
-                || unlockHint == null || permission == null) {
+                || unlockHint == null || permission == null
+                || category == null || (!category.isEmpty() && !isValidId(category))) {
             throw new IllegalArgumentException("Invalid tag definition: " + id);
         }
         description = List.copyOf(description);

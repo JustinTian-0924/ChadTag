@@ -8,6 +8,9 @@ hook:
   placeholderapi-conflict: '<yellow>Could not register ctag placeholders. Check whether another expansion uses the ctag identifier.</yellow>'
 
 common:
+  category:
+    label: '<gray>Category · {category}</gray>'
+    uncategorized: '<gray>Uncategorized</gray>'
   attribute-cache-age: '<dark_gray>At the time of this view, last checked {seconds}s ago; showing that calculation below.</dark_gray>'
   none: '<dark_gray>None</dark_gray>'
   position:
@@ -159,6 +162,7 @@ gui:
   title:
     home: '<gold>ChadTag · My tags</gold>'
     catalog: '<gold>{position} collection · {page}/{pages}</gold>'
+    categories: '<gold>{position} categories · {page}/{pages}</gold>'
     mode: '<gold>Use mode · {name}</gold>'
   home:
     slot: '<gold>{slot}</gold>'
@@ -175,11 +179,21 @@ gui:
     browse-hint: '<yellow>Click to browse tags and choose a use mode.</yellow>'
   catalog:
     empty: '<gray>No matching tags</gray>'
-    empty-hint: '<gray>Change the filter or browse the other side.</gray>'
+    empty-hint: '<gray>Change the category or unlock filter, or browse the other side.</gray>'
     filter: '<gold>Filter: {filter}</gold>'
     filter-next: '<yellow>Click to switch to: {filter}</yellow>'
     switch: '<gold>Browse {position}</gold>'
     current: '<gold>Current choices for this side</gold>'
+  categories:
+    open: '<gold>Categories and sorting</gold>'
+    all: '<gold>All categories</gold>'
+    empty: '<gray>There are no custom categories for this side.</gray>'
+    choose: '<yellow>Click to browse this category.</yellow>'
+    current-sort: '<gold>Sort order · {sort}</gold>'
+    next-sort: '<yellow>Click to switch to {sort}</yellow>'
+  sort:
+    status: Equipped and unlocked first
+    configured: Configured order
   filter:
     all: All tags
     unlocked: Unlocked

@@ -8,7 +8,7 @@ import basementhost.randomchad.model.ChatColorMode;
 // Actions belong to server-side slots, never to client item names or lore.
 public record MenuAction(Type type, TagPosition position, SelectionMode mode, String id) {
     public enum Type {
-        HOME, BROWSE, OPEN_MODE, EQUIP, CLEAR, PREVIOUS, NEXT, FILTER, REFRESH, BACK, CLOSE,
+        HOME, BROWSE, OPEN_MODE, EQUIP, CLEAR, PREVIOUS, NEXT, FILTER, REFRESH, BACK, CLOSE, CATEGORIES, CATEGORY, SORT,
         NAME_COLORS, COLOR_PREFIX, COLOR_CUSTOM, COLOR_PICK, CHAT_COLORS, CHAT_MODE, CHAT_PICK
     }
 
@@ -22,6 +22,10 @@ public record MenuAction(Type type, TagPosition position, SelectionMode mode, St
 
     public static MenuAction choose(String id) {
         return new MenuAction(Type.OPEN_MODE, null, null, id);
+    }
+
+    public static MenuAction category(String id) {
+        return new MenuAction(Type.CATEGORY, null, null, id);
     }
 
     public static MenuAction equip(SelectionMode mode) {

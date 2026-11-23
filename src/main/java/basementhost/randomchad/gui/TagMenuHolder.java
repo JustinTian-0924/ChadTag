@@ -1,6 +1,5 @@
 package basementhost.randomchad.gui;
 
-import basementhost.randomchad.model.TagPosition;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.inventory.Inventory;
@@ -13,24 +12,21 @@ import java.util.UUID;
 
 public final class TagMenuHolder implements InventoryHolder {
     public enum Screen {
-        HOME, CATALOG, MODE, NAME_COLORS, CHAT_COLORS
+        HOME, CATALOG, CATEGORIES, MODE, NAME_COLORS, CHAT_COLORS
     }
 
     private final UUID owner;
     private final Screen screen;
-    private final TagPosition position;
-    private final MenuFilter filter;
+    private final CatalogView catalog;
     private final int page;
     private final String tagId;
     private final Inventory inventory;
     private final Map<Integer, MenuAction> actions = new HashMap<>();
 
-    public TagMenuHolder(UUID owner, Screen screen, TagPosition position, MenuFilter filter,
-                         int page, String tagId, Component title) {
+    public TagMenuHolder(UUID owner, Screen screen, CatalogView catalog, int page, String tagId, Component title) {
         this.owner = owner;
         this.screen = screen;
-        this.position = position;
-        this.filter = filter;
+        this.catalog = catalog;
         this.page = page;
         this.tagId = tagId;
         inventory = Bukkit.createInventory(this, screen == Screen.MODE ? 27 : 54, title);
@@ -62,12 +58,8 @@ public final class TagMenuHolder implements InventoryHolder {
         return screen;
     }
 
-    public TagPosition position() {
-        return position;
-    }
-
-    public MenuFilter filter() {
-        return filter;
+    public CatalogView catalog() {
+        return catalog;
     }
 
     public int page() {

@@ -144,6 +144,9 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         TagDefinition tag = tag(args[1]);
         sender.sendMessage(lang().getMessage("command.view-header", Map.of("id", tag.id(), "name", tag.name()),
                 Map.of("display", lang().render(tag.display()), "position", localized("common.position." + tag.position().key()))));
+        var category = plugin.getTagManager().category(tag.category());
+        sender.sendMessage(lang().getMessage("common.category.label", Map.of(), Map.of("category",
+                category == null ? localized("common.category.uncategorized") : Component.text(category.name()))));
         for (String line : tag.description()) {
             sender.sendMessage(lang().render(line));
         }

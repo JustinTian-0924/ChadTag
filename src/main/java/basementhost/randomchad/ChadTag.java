@@ -16,7 +16,7 @@ import basementhost.randomchad.manager.PlaceholderManager;
 import basementhost.randomchad.manager.NameColorManager;
 import basementhost.randomchad.manager.ChatColorManager;
 import basementhost.randomchad.model.ChadTagSettings;
-import basementhost.randomchad.model.TagDefinition;
+import basementhost.randomchad.model.TagCatalog;
 import basementhost.randomchad.storage.PlayerDataStore;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -26,7 +26,6 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
 
@@ -130,7 +129,7 @@ public final class ChadTag extends JavaPlugin {
     public boolean reloadPluginSettings() {
         try {
             ChadTagSettings preparedSettings = SettingsLoader.load(new File(getDataFolder(), "config.yml"));
-            Map<String, TagDefinition> preparedTags = tagManager.load(new File(getDataFolder(), "tags.yml"));
+            TagCatalog preparedTags = tagManager.load(new File(getDataFolder(), "tags.yml"));
             languageManager.load(preparedSettings.language());
             // Retire open menus only after validation; queued clicks from old inventories cannot execute.
             guiManager.closeAll();

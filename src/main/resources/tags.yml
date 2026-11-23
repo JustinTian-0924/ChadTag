@@ -11,11 +11,24 @@ schema-version: 1
 # All three modes use a reference that excludes ChadTag's own modifiers.
 # icon is optional and uses a valid non-air item material; old definitions keep working.
 # Display slots can be exported through the optional %ctag_...% PlaceholderAPI expansion.
+# Categories and tag order are optional. Lower order values appear first.
+# Ties keep YAML order. Tags without a category are grouped after configured categories.
+categories:
+  vip:
+    name: 贵宾
+    icon: GOLD_INGOT
+    order: 10
+  exploration:
+    name: 探险
+    icon: COMPASS
+    order: 20
+
 tags:
   vip:
     enabled: true
     position: prefix
     name: 贵宾
+    category: vip
     display: '<gold>[VIP]</gold>'
     icon: GOLD_INGOT
     description:
@@ -28,6 +41,8 @@ tags:
     enabled: true
     position: prefix
     name: 疾风旅者
+    category: exploration
+    order: 10
     display: '<aqua>[疾风旅者]</aqua>'
     icon: FEATHER
     description:
@@ -57,6 +72,8 @@ tags:
     enabled: true
     position: suffix
     name: 轻盈之羽
+    category: exploration
+    order: 20
     display: '<white>[轻盈之羽]</white>'
     icon: PHANTOM_MEMBRANE
     description:
