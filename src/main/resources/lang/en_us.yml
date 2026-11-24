@@ -45,6 +45,25 @@ common:
     unsupported: '<dark_gray>Attribute unavailable on this player</dark_gray>'
     error: '<red>Calculation failed; check the console</red>'
 
+voucher:
+  item: '<gold>Title voucher · {name}</gold>'
+  permanent: 'Permanent access'
+  duration: '{days}d {hours}h {minutes}m {seconds}s'
+  reward: '<gray>Grants {duration} when redeemed</gray>'
+  hint: '<yellow>Right-click with this voucher in your main hand · Tradeable</yellow>'
+  received: '<green>You received a title voucher for {name}.</green>'
+  issued: '<green>Issued a title voucher for {name} to {player}.</green>'
+  usage: '<yellow>/ctag voucher give <online-player> <title-id> [permanent|duration]</yellow>'
+  player-offline: '<red>Choose an online player.</red>'
+  inventory-full: '<red>The recipient needs an empty inventory slot.</red>'
+  invalid: '<red>This voucher has no valid issuance record.</red>'
+  unavailable: '<red>The title on this voucher is currently unavailable. You can keep the voucher.</red>'
+  spent: '<red>This voucher serial has already been redeemed.</red>'
+  already-permanent: '<yellow>You already have permanent access to this title. You can keep the voucher.</yellow>'
+  redeemed-permanent: '<green>Redeemed permanent access to {name}. Equip it in the title menu.</green>'
+  redeemed-timed: '<green>Redeemed temporary access to {name}, expiring at {time}. Equip it in the title menu.</green>'
+  storage-error: '<red>Redemption could not be confirmed. Keep your voucher and ask an administrator to check the log.</red>'
+
 time:
   reminder: '<yellow>[ChadTag] Your title {tag} will expire soon.</yellow> {remaining}'
   remaining: '<aqua>Temporary grant remaining: {days}d {hours}h {minutes}m {seconds}s</aqua>'

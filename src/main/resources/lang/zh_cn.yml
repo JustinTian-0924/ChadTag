@@ -45,6 +45,25 @@ common:
     unsupported: '<dark_gray>玩家不具有此属性</dark_gray>'
     error: '<red>计算失败，请检查控制台</red>'
 
+voucher:
+  item: '<gold>称号兑换券 · {name}</gold>'
+  permanent: '永久授权'
+  duration: '{days}天 {hours}时 {minutes}分 {seconds}秒'
+  reward: '<gray>兑换后获得 {duration}</gray>'
+  hint: '<yellow>主手持券右键兑换 · 可以交易</yellow>'
+  received: '<green>你收到了「{name}」的称号兑换券。</green>'
+  issued: '<green>已向 {player} 发放「{name}」的称号兑换券。</green>'
+  usage: '<yellow>/ctag voucher give <在线玩家> <称号ID> [permanent|时长]</yellow>'
+  player-offline: '<red>请指定一名在线玩家。</red>'
+  inventory-full: '<red>对方背包已满，兑换券未发放。</red>'
+  invalid: '<red>这张券没有有效的发放记录。</red>'
+  unavailable: '<red>这张券对应的称号目前不可用，兑换券已保留。</red>'
+  spent: '<red>这张券的编号已经兑换过。</red>'
+  already-permanent: '<yellow>你已有此称号的永久授权，兑换券已保留。</yellow>'
+  redeemed-permanent: '<green>已兑换「{name}」的永久授权。可在称号面板选择佩戴。</green>'
+  redeemed-timed: '<green>已兑换「{name}」的限时授权，到期时间为 {time}。可在称号面板选择佩戴。</green>'
+  storage-error: '<red>兑换暂时无法完成。请保留手中的券，并联系管理员查看日志。</red>'
+
 time:
   reminder: '<yellow>[ChadTag] 称号「{tag}」即将失效。</yellow> {remaining}'
   remaining: '<aqua>限时授权剩余：{days}天 {hours}时 {minutes}分 {seconds}秒</aqua>'

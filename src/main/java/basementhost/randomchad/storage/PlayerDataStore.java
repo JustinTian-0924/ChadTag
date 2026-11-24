@@ -128,8 +128,12 @@ public final class PlayerDataStore {
                     }
                 }
             }
+            Set<UUID> voucherReceipts = new HashSet<>();
+            for (String receipt : ConfigValues.texts(yaml, "voucher-receipts")) {
+                voucherReceipts.add(UUID.fromString(receipt));
+            }
             return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor, temporaryGrants, rechecks,
-                    expiryRemindersSent);
+                    expiryRemindersSent, voucherReceipts);
         } catch (InvalidConfigurationException | IllegalArgumentException exception) {
             // Never replace an unreadable profile with empty progress.
             throw new IOException("Cannot read " + file + ": " + exception.getMessage(), exception);
@@ -156,6 +160,9 @@ public final class PlayerDataStore {
         yaml.set("selection-rechecks", data.selectionRechecks().stream().sorted().toList());
         data.expiryRemindersSent().entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> yaml.set("expiry-reminders-sent." + entry.getKey(), entry.getValue()));
+        if (!data.voucherReceipts().isEmpty()) {
+            yaml.set("voucher-receipts", data.voucherReceipts().stream().map(UUID::toString).sorted().toList());
+        }
         AtomicFileWriter.write(file(data.playerId()), yaml.saveToString());
     }
 

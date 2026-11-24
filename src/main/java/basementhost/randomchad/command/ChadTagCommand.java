@@ -76,6 +76,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                 case "granttemp" -> grantTemporary(sender, args);
                 case "revoke" -> revoke(sender, args);
                 case "revoketemp" -> revokeTemporary(sender, args);
+                case "voucher" -> voucher(sender, args);
                 case "reload" -> reload(sender, args);
                 default -> send(sender, "command.usage");
             }
@@ -96,6 +97,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         if (sender.hasPermission(ADMIN)) {
             send(sender, "command.help.admin");
             send(sender, "command.help.temporary");
+            send(sender, "voucher.usage");
         }
     }
 
@@ -319,6 +321,34 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                 Map.of("player", targetLabel(target), "id", args[2]));
     }
 
+    private void voucher(CommandSender sender, String[] args) throws IOException {
+        admin(sender);
+        if (args.length < 4 || args.length > 5 || !args[1].equalsIgnoreCase("give")) {
+            throw problem("voucher.usage");
+        }
+        Player recipient = Bukkit.getPlayerExact(args[2]);
+        if (recipient == null) {
+            throw problem("voucher.player-offline");
+        }
+        TagDefinition tag = tag(args[3]);
+        if (!tag.enabled()) {
+            throw problem("voucher.unavailable");
+        }
+        long duration = 0;
+        if (args.length == 5 && !args[4].equalsIgnoreCase("permanent")) {
+            try {
+                duration = TimedGrantMath.parseDuration(args[4]);
+                TimedGrantMath.deadline(null, System.currentTimeMillis(), duration, false);
+            } catch (IllegalArgumentException exception) {
+                throw problem("command.duration-invalid");
+            }
+        }
+        if (!plugin.getVoucherManager().give(recipient, tag, duration)) {
+            throw problem("voucher.inventory-full");
+        }
+        send(sender, "voucher.issued", Map.of("player", recipient.getName(), "name", tag.name()));
+    }
+
     private void reload(CommandSender sender, String[] args) {
         admin(sender);
         arity(args, 1, 1);
@@ -423,11 +453,22 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             choices.addAll(List.of("help", "gui", "colors", "chatcolors", "list", "view", "status", "attributes", "equip", "clear"));
             if (admin) {
-                choices.addAll(List.of("grant", "granttemp", "revoke", "revoketemp", "reload"));
+                choices.addAll(List.of("grant", "granttemp", "revoke", "revoketemp", "voucher", "reload"));
             }
         } else if (args.length >= 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
-            if (args.length == 2 && (sub.equals("view") || sub.equals("equip"))) {
+            if (admin && sub.equals("voucher")) {
+                if (args.length == 2) {
+                    choices.add("give");
+                } else if (args[1].equalsIgnoreCase("give")) {
+                    switch (args.length) {
+                        case 3 -> Bukkit.getOnlinePlayers().stream().map(Player::getName).forEach(choices::add);
+                        case 4 -> plugin.getTagManager().all().stream().filter(TagDefinition::enabled)
+                                .map(TagDefinition::id).forEach(choices::add);
+                        case 5 -> choices.addAll(List.of("permanent", "30s", "1h", "7d", "30d"));
+                    }
+                }
+            } else if (args.length == 2 && (sub.equals("view") || sub.equals("equip"))) {
                 plugin.getTagManager().all().stream().filter(tag -> sub.equals("view") || tag.enabled())
                         .map(TagDefinition::id).forEach(choices::add);
             } else if (args.length == 2 && (sub.equals("list") || sub.equals("clear") || sub.equals("gui"))) {

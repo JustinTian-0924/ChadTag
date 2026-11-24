@@ -33,9 +33,17 @@ public final class TimedTagText {
     }
 
     private static Component remaining(LanguageManager language, long seconds) {
-        return language.getMessage("time.remaining", Map.of("days", Long.toString(seconds / 86_400),
+        return language.getMessage("time.remaining", durationValues(seconds));
+    }
+
+    public static Component duration(LanguageManager language, long seconds) {
+        return language.getMessage("voucher.duration", durationValues(seconds));
+    }
+
+    private static Map<String, String> durationValues(long seconds) {
+        return Map.of("days", Long.toString(seconds / 86_400),
                 "hours", Long.toString(seconds / 3_600 % 24), "minutes", Long.toString(seconds / 60 % 60),
-                "seconds", Long.toString(seconds % 60)));
+                "seconds", Long.toString(seconds % 60));
     }
 
     public static String expiresAt(long epochMillis) {

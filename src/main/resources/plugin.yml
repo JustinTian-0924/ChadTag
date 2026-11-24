@@ -1,5 +1,5 @@
 name: ChadTag
-version: 0.1.5
+version: 0.2.0
 main: basementhost.randomchad.ChadTag
 api-version: '26.3'
 description: Collectible prefix and suffix tags with independent display and attribute selections.
@@ -16,8 +16,11 @@ permissions:
     description: Allows browsing and selecting unlocked tags.
     default: true
   chadtag.admin:
-    description: Allows granting, revoking, inspecting others and reloading ChadTag.
+    description: Allows granting, revoking, issuing vouchers, inspecting others and reloading ChadTag.
     default: op
+  chadtag.voucher.redeem:
+    description: Allows a player to redeem a ChadTag title voucher.
+    default: true
   chadtag.tag.vip:
     description: Unlocks the bundled VIP tag without a permanent grant.
     default: false

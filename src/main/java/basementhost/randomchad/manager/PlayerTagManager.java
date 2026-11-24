@@ -7,6 +7,7 @@ import basementhost.randomchad.model.SelectionMode;
 import basementhost.randomchad.model.SelectionSlot;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.TagPosition;
+import basementhost.randomchad.model.TitleVoucher;
 import basementhost.randomchad.model.NameColorMode;
 import basementhost.randomchad.model.NameColorSelection;
 import basementhost.randomchad.model.NameColorSettings;
@@ -159,13 +160,7 @@ public final class PlayerTagManager {
         if (current.grants().contains(tag.id())) {
             return false;
         }
-        // Retire expired title selections before granting a new source.
-        if (player.getPlayer() != null) {
-            current = sanitized(player.getPlayer(), current);
-        } else {
-            current = current.expireOffline(System.currentTimeMillis());
-        }
-        commit(current.withGrant(tag.id(), true));
+        commit(prepareGrant(player, current, System.currentTimeMillis()).withGrant(tag.id(), true));
         return true;
     }
 
@@ -173,12 +168,32 @@ public final class PlayerTagManager {
         PlayerTagData current = getData(player);
         long now = System.currentTimeMillis();
         long expiresAt = TimedGrantMath.deadline(current.temporaryGrants().get(tag.id()), now, duration, reset);
-        if (player.getPlayer() != null) {
-            current = sanitized(player.getPlayer(), current, now);
-        } else {
-            current = current.expireOffline(now);
+        commit(prepareGrant(player, current, now).withTemporaryGrant(tag.id(), expiresAt));
+        return expiresAt;
+    }
+
+    private PlayerTagData prepareGrant(OfflinePlayer player, PlayerTagData current, long now) {
+        // Retire expired title selections before granting a new source.
+        Player online = player.getPlayer();
+        return online != null ? sanitized(online, current, now) : current.expireOffline(now);
+    }
+
+    public boolean hasVoucherReceipt(UUID playerId, UUID voucherId) throws IOException {
+        PlayerTagData data = cache.get(playerId);
+        return (data == null ? store.load(playerId) : data).voucherReceipts().contains(voucherId);
+    }
+
+    public long redeemVoucher(Player player, TitleVoucher voucher) throws IOException {
+        PlayerTagData current = getData(player);
+        String tagId = voucher.tagId();
+        long now = System.currentTimeMillis();
+        PlayerTagData prepared = prepareGrant(player, current, now);
+        if (voucher.durationMillis() == 0) {
+            commit(prepared.withGrant(tagId, true).withVoucherReceipt(voucher.id()));
+            return 0;
         }
-        commit(current.withTemporaryGrant(tag.id(), expiresAt));
+        long expiresAt = TimedGrantMath.deadline(current.temporaryGrants().get(tagId), now, voucher.durationMillis(), false);
+        commit(prepared.withTemporaryGrant(tagId, expiresAt).withVoucherReceipt(voucher.id()));
         return expiresAt;
     }
 

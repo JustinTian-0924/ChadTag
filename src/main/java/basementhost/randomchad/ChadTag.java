@@ -7,6 +7,7 @@ import basementhost.randomchad.listener.PlayerConnectionListener;
 import basementhost.randomchad.listener.AttributeUpdateListener;
 import basementhost.randomchad.listener.GuiListener;
 import basementhost.randomchad.listener.PlaceholderLifecycleListener;
+import basementhost.randomchad.listener.VoucherListener;
 import basementhost.randomchad.hook.PlaceholderApiHook;
 import basementhost.randomchad.manager.AttributeManager;
 import basementhost.randomchad.manager.PlayerTagManager;
@@ -15,9 +16,11 @@ import basementhost.randomchad.manager.GuiManager;
 import basementhost.randomchad.manager.PlaceholderManager;
 import basementhost.randomchad.manager.NameColorManager;
 import basementhost.randomchad.manager.ChatColorManager;
+import basementhost.randomchad.manager.VoucherManager;
 import basementhost.randomchad.model.ChadTagSettings;
 import basementhost.randomchad.model.TagCatalog;
 import basementhost.randomchad.storage.PlayerDataStore;
+import basementhost.randomchad.storage.VoucherStore;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.entity.Player;
@@ -38,6 +41,7 @@ public final class ChadTag extends JavaPlugin {
     private PlaceholderManager placeholderManager;
     private NameColorManager nameColorManager;
     private ChatColorManager chatColorManager;
+    private VoucherManager voucherManager;
     private Runnable placeholderCleanup;
     private boolean initialized;
     private ChadTagSettings settings;
@@ -52,6 +56,7 @@ public final class ChadTag extends JavaPlugin {
         tagManager = new TagManager();
         playerTagManager = new PlayerTagManager(tagManager,
                 new PlayerDataStore(getDataFolder().toPath().resolve("data/players")), getLogger());
+        voucherManager = new VoucherManager(this, new VoucherStore(getDataFolder().toPath().resolve("data/vouchers")));
         attributeManager = new AttributeManager(this);
         nameColorManager = new NameColorManager(this);
         chatColorManager = new ChatColorManager(this);
@@ -91,6 +96,7 @@ public final class ChadTag extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new AttributeUpdateListener(this), this);
         getServer().getPluginManager().registerEvents(new GuiListener(this), this);
         getServer().getPluginManager().registerEvents(new PlaceholderLifecycleListener(this), this);
+        getServer().getPluginManager().registerEvents(new VoucherListener(voucherManager), this);
         for (Player player : getServer().getOnlinePlayers()) {
             loadPlayer(player);
         }
@@ -219,6 +225,10 @@ public final class ChadTag extends JavaPlugin {
 
     public PlayerTagManager getPlayerTagManager() {
         return playerTagManager;
+    }
+
+    public VoucherManager getVoucherManager() {
+        return voucherManager;
     }
 
     public AttributeManager getAttributeManager() {
