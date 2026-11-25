@@ -15,7 +15,7 @@ import basementhost.randomchad.model.ChatColorMode;
 import basementhost.randomchad.model.ChatColorOption;
 import basementhost.randomchad.model.ChatColorSelection;
 import basementhost.randomchad.model.ChatColorSettings;
-import basementhost.randomchad.storage.PlayerDataStore;
+import basementhost.randomchad.storage.RecordStore;
 import basementhost.randomchad.util.TimedGrantMath;
 import basementhost.randomchad.util.TimedTagText;
 import net.kyori.adventure.text.Component;
@@ -41,7 +41,7 @@ public final class PlayerTagManager {
     public static final String CUSTOM_NAME_COLOR_PERMISSION = "chadtag.namecolor.custom";
     public static final String ALL_CHAT_COLORS_PERMISSION = "chadtag.chatcolor.all";
     private final TagManager tags;
-    private final PlayerDataStore store;
+    private final RecordStore<PlayerTagData> store;
     private final Logger logger;
     private final Map<UUID, PlayerTagData> cache = new HashMap<>();
     private final Set<UUID> dirty = new HashSet<>();
@@ -49,7 +49,7 @@ public final class PlayerTagManager {
     private NameColorSettings nameColors = NameColorSettings.defaults();
     private ChatColorSettings chatColors = ChatColorSettings.defaults();
 
-    public PlayerTagManager(TagManager tags, PlayerDataStore store, Logger logger) {
+    public PlayerTagManager(TagManager tags, RecordStore<PlayerTagData> store, Logger logger) {
         this.tags = tags;
         this.store = store;
         this.logger = logger;

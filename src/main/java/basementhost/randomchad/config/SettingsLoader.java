@@ -11,6 +11,7 @@ import basementhost.randomchad.model.ChatColorOption;
 import basementhost.randomchad.model.ChatColorSettings;
 import basementhost.randomchad.model.ChatColorStyle;
 import basementhost.randomchad.model.ExpiryReminderSettings;
+import basementhost.randomchad.model.StorageSettings;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.util.ConfigValues;
 import basementhost.randomchad.util.NameColorUtil;
@@ -27,6 +28,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.EnumSet;
@@ -47,8 +49,25 @@ public final class SettingsLoader {
                 loadNameColors(config),
                 loadChatColors(config),
                 ConfigValues.integer(config, "expiration-check-interval-ticks", 20, 1, 1200),
-                loadExpiryReminders(config)
+                loadExpiryReminders(config),
+                loadStorage(config)
         );
+    }
+
+    private static StorageSettings loadStorage(YamlConfiguration config) {
+        if (!config.contains("storage")) {
+            return new StorageSettings(StorageSettings.Mode.YAML, false);
+        }
+        ConfigurationSection section = config.getConfigurationSection("storage");
+        if (section == null || !Set.of("mode", "migrate-from-yaml").containsAll(section.getKeys(false))) {
+            throw new IllegalArgumentException("storage only accepts mode and migrate-from-yaml.");
+        }
+        StorageSettings.Mode mode = switch (ConfigValues.text(section, "mode", "yaml").trim().toLowerCase(Locale.ROOT)) {
+            case "yaml" -> StorageSettings.Mode.YAML;
+            case "sqlite" -> StorageSettings.Mode.SQLITE;
+            default -> throw new IllegalArgumentException("storage.mode must be yaml or sqlite.");
+        };
+        return new StorageSettings(mode, ConfigValues.bool(section, "migrate-from-yaml", false));
     }
 
     private static ExpiryReminderSettings loadExpiryReminders(YamlConfiguration config) {

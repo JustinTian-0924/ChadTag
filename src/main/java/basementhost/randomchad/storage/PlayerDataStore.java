@@ -24,13 +24,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-public final class PlayerDataStore {
+public final class PlayerDataStore implements RecordStore<PlayerTagData> {
     private final Path directory;
 
     public PlayerDataStore(Path directory) {
         this.directory = directory;
     }
 
+    @Override
     public PlayerTagData load(UUID playerId) throws IOException {
         Path file = file(playerId);
         if (Files.notExists(file)) {
@@ -39,9 +40,27 @@ public final class PlayerDataStore {
         YamlConfiguration yaml = new YamlConfiguration();
         try {
             yaml.load(file.toFile());
+        } catch (InvalidConfigurationException exception) {
+            throw new IOException("Cannot read " + file + ": " + exception.getMessage(), exception);
+        }
+        return decode(playerId, yaml, file.toString());
+    }
+
+    static PlayerTagData read(UUID playerId, String payload, String source) throws IOException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            yaml.loadFromString(payload);
+        } catch (InvalidConfigurationException exception) {
+            throw new IOException("Cannot read " + source + ": " + exception.getMessage(), exception);
+        }
+        return decode(playerId, yaml, source);
+    }
+
+    private static PlayerTagData decode(UUID playerId, YamlConfiguration yaml, String source) throws IOException {
+        try {
             long version = ConfigValues.integer(yaml, "schema-version", -1, 1, 4);
             if (!playerId.toString().equals(ConfigValues.text(yaml, "uuid", null))) {
-                throw new IllegalArgumentException("UUID does not match the player data filename.");
+                throw new IllegalArgumentException("UUID does not match the player data record ID.");
             }
             if (!yaml.isList("grants") || !yaml.isConfigurationSection("selections")) {
                 throw new IllegalArgumentException("Player data requires a grants list and a selections section.");
@@ -109,7 +128,7 @@ public final class PlayerDataStore {
                     throw new IllegalArgumentException("Player data requires a selection-rechecks list.");
                 }
                 rechecks = new HashSet<>(ConfigValues.texts(yaml, "selection-rechecks"));
-                rechecks.forEach(this::requireId);
+                rechecks.forEach(PlayerDataStore::requireId);
             }
             Map<String, Long> expiryRemindersSent = new HashMap<>();
             if (yaml.contains("expiry-reminders-sent")) {
@@ -134,13 +153,18 @@ public final class PlayerDataStore {
             }
             return new PlayerTagData(playerId, lastName, grants, selections, color, chatColor, temporaryGrants, rechecks,
                     expiryRemindersSent, voucherReceipts);
-        } catch (InvalidConfigurationException | IllegalArgumentException exception) {
+        } catch (IllegalArgumentException exception) {
             // Never replace an unreadable profile with empty progress.
-            throw new IOException("Cannot read " + file + ": " + exception.getMessage(), exception);
+            throw new IOException("Cannot read " + source + ": " + exception.getMessage(), exception);
         }
     }
 
+    @Override
     public void save(PlayerTagData data) throws IOException {
+        AtomicFileWriter.write(file(data.playerId()), encode(data));
+    }
+
+    static String encode(PlayerTagData data) {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("schema-version", 4);
         yaml.set("uuid", data.playerId().toString());
@@ -163,14 +187,14 @@ public final class PlayerDataStore {
         if (!data.voucherReceipts().isEmpty()) {
             yaml.set("voucher-receipts", data.voucherReceipts().stream().map(UUID::toString).sorted().toList());
         }
-        AtomicFileWriter.write(file(data.playerId()), yaml.saveToString());
+        return yaml.saveToString();
     }
 
     private Path file(UUID playerId) {
         return directory.resolve(playerId + ".yml");
     }
 
-    private void requireId(String id) {
+    private static void requireId(String id) {
         if (!TagDefinition.isValidId(id)) {
             throw new IllegalArgumentException("Invalid stored tag ID: " + id);
         }

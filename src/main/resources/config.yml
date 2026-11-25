@@ -4,6 +4,15 @@ enable: true
 # Language files are stored in plugins/ChadTag/lang/.
 lang: zh_cn.yml
 
+# yaml keeps data/players and data/vouchers. sqlite uses plugins/ChadTag/data.db.
+# Back up the plugin folder with the server stopped before switching an existing server.
+# To import existing YAML saves once, set mode to sqlite and migrate-from-yaml to true, then restart.
+# The old YAML files stay in place. Later SQLite changes are only saved in data.db.
+# Changing either option requires a full server restart.
+storage:
+  mode: yaml
+  migrate-from-yaml: false
+
 # Players follow their selected display prefix by default. Custom mode requires chadtag.namecolor.custom.
 # Missing palette uses 16 built-in colors. An explicit palette replaces that list; {} disables custom colors.
 name-color:

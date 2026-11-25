@@ -3,7 +3,7 @@ package basementhost.randomchad.manager;
 import basementhost.randomchad.ChadTag;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.TitleVoucher;
-import basementhost.randomchad.storage.VoucherStore;
+import basementhost.randomchad.storage.RecordStore;
 import basementhost.randomchad.util.TimedTagText;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -22,10 +22,10 @@ import java.util.logging.Level;
 // All voucher delivery and redemption runs on the server thread.
 public final class VoucherManager {
     private final ChadTag plugin;
-    private final VoucherStore store;
+    private final RecordStore<TitleVoucher> store;
     private final NamespacedKey key;
 
-    public VoucherManager(ChadTag plugin, VoucherStore store) {
+    public VoucherManager(ChadTag plugin, RecordStore<TitleVoucher> store) {
         this.plugin = plugin;
         this.store = store;
         this.key = new NamespacedKey(plugin, "voucher-id");

@@ -18,8 +18,13 @@ import basementhost.randomchad.manager.NameColorManager;
 import basementhost.randomchad.manager.ChatColorManager;
 import basementhost.randomchad.manager.VoucherManager;
 import basementhost.randomchad.model.ChadTagSettings;
+import basementhost.randomchad.model.PlayerTagData;
+import basementhost.randomchad.model.StorageSettings;
 import basementhost.randomchad.model.TagCatalog;
+import basementhost.randomchad.model.TitleVoucher;
 import basementhost.randomchad.storage.PlayerDataStore;
+import basementhost.randomchad.storage.RecordStore;
+import basementhost.randomchad.storage.SqliteStorage;
 import basementhost.randomchad.storage.VoucherStore;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -29,6 +34,8 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 import java.util.logging.Level;
 
@@ -42,6 +49,7 @@ public final class ChadTag extends JavaPlugin {
     private NameColorManager nameColorManager;
     private ChatColorManager chatColorManager;
     private VoucherManager voucherManager;
+    private SqliteStorage sqliteStorage;
     private Runnable placeholderCleanup;
     private boolean initialized;
     private ChadTagSettings settings;
@@ -54,33 +62,18 @@ public final class ChadTag extends JavaPlugin {
     public void onEnable() {
         languageManager = new LanguageManager(this);
         tagManager = new TagManager();
-        playerTagManager = new PlayerTagManager(tagManager,
-                new PlayerDataStore(getDataFolder().toPath().resolve("data/players")), getLogger());
-        voucherManager = new VoucherManager(this, new VoucherStore(getDataFolder().toPath().resolve("data/vouchers")));
         attributeManager = new AttributeManager(this);
         nameColorManager = new NameColorManager(this);
         chatColorManager = new ChatColorManager(this);
         guiManager = new GuiManager(this);
         placeholderManager = new PlaceholderManager(this);
-        playerTagManager.setSelectionListener((player, attributesChanged) -> {
-            if (attributesChanged) {
-                attributeManager.refresh(player);
-            }
-            placeholderManager.refresh(player);
-            guiManager.requestRefresh(player);
-        });
         try {
             saveDefaultConfig();
             if (!new File(getDataFolder(), "tags.yml").exists()) {
                 saveResource("tags.yml", false);
             }
-            if (!reloadPluginSettings()) {
-                if (isEnabled()) {
-                    getServer().getPluginManager().disablePlugin(this);
-                }
-                return;
-            }
-        } catch (RuntimeException exception) {
+            applyPluginSettings(SettingsLoader.load(new File(getDataFolder(), "config.yml")));
+        } catch (IOException | InvalidConfigurationException | RuntimeException exception) {
             getLogger().log(Level.SEVERE, "Could not initialize ChadTag.", exception);
             getServer().getPluginManager().disablePlugin(this);
             return;
@@ -108,6 +101,33 @@ public final class ChadTag extends JavaPlugin {
         getComponentLogger().info(languageManager.getMessage("plugin.enabled"));
     }
 
+    private void initializeStorage(StorageSettings storage) throws IOException {
+        Path dataFolder = getDataFolder().toPath();
+        RecordStore<PlayerTagData> players;
+        RecordStore<TitleVoucher> vouchers;
+        if (storage.mode() == StorageSettings.Mode.SQLITE) {
+            sqliteStorage = SqliteStorage.open(dataFolder, storage.migrateFromYaml(), getLogger());
+            players = sqliteStorage.players();
+            vouchers = sqliteStorage.vouchers();
+            getLogger().info("Using SQLite storage in data.db.");
+        } else {
+            players = new PlayerDataStore(dataFolder.resolve("data/players"));
+            vouchers = new VoucherStore(dataFolder.resolve("data/vouchers"));
+            if (Files.exists(dataFolder.resolve("data.db"))) {
+                getLogger().warning("Using YAML storage while data.db exists. The YAML saves may contain older progress.");
+            }
+        }
+        playerTagManager = new PlayerTagManager(tagManager, players, getLogger());
+        voucherManager = new VoucherManager(this, vouchers);
+        playerTagManager.setSelectionListener((player, attributesChanged) -> {
+            if (attributesChanged) {
+                attributeManager.refresh(player);
+            }
+            placeholderManager.refresh(player);
+            guiManager.requestRefresh(player);
+        });
+    }
+
     @Override
     public void onDisable() {
         initialized = false;
@@ -125,37 +145,57 @@ public final class ChadTag extends JavaPlugin {
         if (playerTagManager != null) {
             playerTagManager.setSelectionListener((player, attributesChanged) -> { });
             playerTagManager.saveAll();
+            playerTagManager = null;
+        }
+        if (sqliteStorage != null) {
+            try {
+                sqliteStorage.close();
+            } catch (IOException exception) {
+                getLogger().log(Level.SEVERE, "Could not close ChadTag storage.", exception);
+            }
+            sqliteStorage = null;
         }
         if (chatColorManager != null) {
             chatColorManager.close();
         }
+        settings = null;
         getLogger().info("ChadTag disabled.");
     }
 
     public boolean reloadPluginSettings() {
         try {
             ChadTagSettings preparedSettings = SettingsLoader.load(new File(getDataFolder(), "config.yml"));
-            TagCatalog preparedTags = tagManager.load(new File(getDataFolder(), "tags.yml"));
-            languageManager.load(preparedSettings.language());
-            // Retire open menus only after validation; queued clicks from old inventories cannot execute.
-            guiManager.closeAll();
-            // Publish only after every configuration file has loaded successfully.
-            settings = preparedSettings;
-            tagManager.replaceAll(preparedTags);
-            attributeManager.configure(settings.attributes());
-            nameColorManager.configure(settings.nameColors());
-            playerTagManager.configureNameColors(settings.nameColors());
-            chatColorManager.configure(settings.chatColors());
-            playerTagManager.configureChatColors(settings.chatColors());
+            if (!settings.storage().equals(preparedSettings.storage())) {
+                throw new IllegalArgumentException("Storage settings require a full server restart.");
+            }
+            applyPluginSettings(preparedSettings);
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
             getLogger().log(Level.SEVERE, "ChadTag settings were not applied. Existing live settings were retained.", exception);
             return false;
         }
-        if (!settings.enabled()) {
+        return true;
+    }
+
+    private void applyPluginSettings(ChadTagSettings preparedSettings) throws IOException, InvalidConfigurationException {
+        TagCatalog preparedTags = tagManager.load(new File(getDataFolder(), "tags.yml"));
+        languageManager.load(preparedSettings.language());
+        if (!preparedSettings.enabled()) {
             getComponentLogger().warn(languageManager.getMessage("plugin.disabled-by-config"));
             getServer().getPluginManager().disablePlugin(this);
-            return true;
+            return;
         }
+        if (playerTagManager == null) {
+            initializeStorage(preparedSettings.storage());
+        }
+        // Retire open menus only after validation; queued clicks from old inventories cannot execute.
+        guiManager.closeAll();
+        settings = preparedSettings;
+        tagManager.replaceAll(preparedTags);
+        attributeManager.configure(settings.attributes());
+        nameColorManager.configure(settings.nameColors());
+        playerTagManager.configureNameColors(settings.nameColors());
+        chatColorManager.configure(settings.chatColors());
+        playerTagManager.configureChatColors(settings.chatColors());
         playerTagManager.reconcileOnline();
         playerTagManager.saveDirty();
         attributeManager.refreshOnline();
@@ -164,7 +204,6 @@ public final class ChadTag extends JavaPlugin {
         if (initialized) {
             connectPlaceholders();
         }
-        return true;
     }
 
     public void loadPlayer(Player player) {
@@ -174,7 +213,7 @@ public final class ChadTag extends JavaPlugin {
             attributeManager.requestRefresh(player);
             placeholderManager.refresh(player);
         } catch (IOException exception) {
-            getLogger().log(Level.SEVERE, "Cannot load ChadTag data for " + player.getUniqueId() + ". File left untouched.", exception);
+            getLogger().log(Level.SEVERE, "Cannot load ChadTag data for " + player.getUniqueId() + ".", exception);
             player.sendMessage(languageManager.getMessage("command.storage-error"));
             attributeManager.remove(player);
             placeholderManager.remove(player.getUniqueId());
