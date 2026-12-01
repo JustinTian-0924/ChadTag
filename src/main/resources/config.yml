@@ -8,10 +8,22 @@ lang: zh_cn.yml
 # Back up the plugin folder with the server stopped before switching an existing server.
 # To import existing YAML saves once, set mode to sqlite and migrate-from-yaml to true, then restart.
 # The old YAML files stay in place. Later SQLite changes are only saved in data.db.
-# Changing either option requires a full server restart.
+# Changing storage or database settings requires a full server restart.
 storage:
   mode: yaml
   migrate-from-yaml: false
+  # MariaDB shares player profiles. Vouchers and local-save migration are unavailable in this mode.
+  # Optional MariaDB settings. Use verify-full when Java trusts the database certificate.
+  # refresh-interval-ticks: 100
+  # ssl-mode: disable
+
+# Used when storage.mode is mariadb. Use the same database and matching tag/color IDs on every server.
+mysql_settings:
+  host: "127.0.0.1"
+  port: 3306
+  database: "chadtag"
+  user: "chadtag"
+  password: ""
 
 # Players follow their selected display prefix by default. Custom mode requires chadtag.namecolor.custom.
 # Missing palette uses 16 built-in colors. An explicit palette replaces that list; {} disables custom colors.

@@ -46,6 +46,7 @@ common:
     error: '<red>Calculation failed; check the console</red>'
 
 voucher:
+  storage-mode-unavailable: '<yellow>Title vouchers are currently unavailable in MariaDB mode. Existing items can be kept.</yellow>'
   item: '<gold>Title voucher · {name}</gold>'
   permanent: 'Permanent access'
   duration: '{days}d {hours}h {minutes}m {seconds}s'
@@ -78,6 +79,7 @@ command:
   no-permission: '<red>You do not have permission to use this command.</red>'
   player-only: '<red>This command requires an online player. Console can use /ctag status <player|uuid>.</red>'
   storage-error: '<red>Player data could not be read or saved. This operation was not confirmed. Check the server console; unreadable files are not overwritten.</red>'
+  shared-profile-unavailable: '<red>The shared profile is unavailable or the operation could not be confirmed. Check your current state before retrying.</red>'
   position-invalid: '<red>Position must be prefix or suffix.</red>'
   mode-invalid: '<red>Mode must be display, attributes or both.</red>'
   page-invalid: '<red>Enter a valid page number from the list.</red>'

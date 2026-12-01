@@ -28,6 +28,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 
 public final class ChadTagCommand implements CommandExecutor, TabCompleter {
     private static final String ADMIN = "chadtag.admin";
@@ -83,8 +86,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         } catch (CommandProblem exception) {
             send(sender, exception.key, exception.values);
         } catch (IOException exception) {
-            plugin.getLogger().log(Level.SEVERE, "ChadTag command could not access player data; operation was not confirmed.", exception);
-            send(sender, "command.storage-error");
+            commandFailure(sender, exception);
         }
         return true;
     }
@@ -168,15 +170,20 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
 
     private void status(CommandSender sender, String[] args) throws IOException {
         arity(args, 1, 2);
-        OfflinePlayer target;
         if (args.length == 2) {
             admin(sender);
-            target = target(args[1]);
+            withTarget(sender, args[1], target -> showStatus(sender, target));
         } else {
-            target = player(sender);
+            showStatus(sender, player(sender));
         }
+    }
+
+    private void showStatus(CommandSender sender, OfflinePlayer target) throws IOException {
+        finish(sender, players().statusData(target), data -> renderStatus(sender, target, data));
+    }
+
+    private void renderStatus(CommandSender sender, OfflinePlayer target, PlayerTagData data) {
         Player online = target.getPlayer();
-        PlayerTagData data = online != null ? players().reconcile(online) : players().getData(target);
         String name = target.getName() != null ? target.getName() : data.lastName();
         send(sender, "command.status-header", Map.of("player", name == null ? target.getUniqueId().toString() : name));
         for (SelectionSlot slot : SelectionSlot.values()) {
@@ -210,18 +217,21 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         Player player = player(sender);
         TagDefinition tag = tag(args[1]);
         SelectionMode mode = mode(args[2]);
-        PlayerTagData current = players().getData(player);
-        if (!players().isUnlocked(player, tag, current)) {
-            throw problem("command.locked");
-        }
-        if (mode.includesAttributes() && !tag.hasAttributes()) {
-            throw problem("command.no-attributes");
-        }
-        players().equip(player, tag, mode);
-        sender.sendMessage(lang().getMessage("command.equipped", Map.of("id", tag.id(), "name", tag.name()),
-                Map.of("mode", localized("common.mode." + mode.key()))));
-        if (mode.includesAttributes()) {
-            send(sender, "command.attributes-hint");
+        finish(sender, players().equip(player, tag, mode), ignored -> {
+            sender.sendMessage(lang().getMessage("command.equipped", Map.of("id", tag.id(), "name", tag.name()),
+                    Map.of("mode", localized("common.mode." + mode.key()))));
+            if (mode.includesAttributes()) {
+                send(sender, "command.attributes-hint");
+            }
+        }, error -> titleChangeError(sender, error));
+    }
+
+    private void titleChangeError(CommandSender sender, Throwable error) {
+        if (error instanceof IllegalArgumentException
+                && ("locked".equals(error.getMessage()) || "no-attributes".equals(error.getMessage()))) {
+            send(sender, "command." + error.getMessage());
+        } else {
+            commandFailure(sender, error);
         }
     }
 
@@ -263,18 +273,17 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
 
     private void clear(CommandSender sender, String[] args) throws IOException {
         arity(args, 3, 3);
-        players().clear(player(sender), position(args[1]), mode(args[2]));
-        send(sender, "command.cleared");
+        finish(sender, players().clear(player(sender), position(args[1]), mode(args[2])),
+                ignored -> send(sender, "command.cleared"));
     }
 
     private void grant(CommandSender sender, String[] args) throws IOException {
         admin(sender);
         arity(args, 3, 3);
-        OfflinePlayer target = target(args[1]);
         TagDefinition tag = tag(args[2]);
-        boolean changed = players().grant(target, tag);
-        send(sender, changed ? "command.granted" : "command.already-granted",
-                Map.of("player", targetLabel(target), "id", tag.id()));
+        withTarget(sender, args[1], target -> finish(sender, players().grant(target, tag), changed ->
+                send(sender, changed ? "command.granted" : "command.already-granted",
+                        Map.of("player", targetLabel(target), "id", tag.id()))));
     }
 
     private void revoke(CommandSender sender, String[] args) throws IOException {
@@ -283,30 +292,36 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         if (!TagDefinition.isValidId(args[2])) {
             throw problem("command.id-invalid");
         }
-        OfflinePlayer target = target(args[1]);
-        boolean changed = players().revoke(target, args[2]);
-        send(sender, changed ? "command.revoked" : "command.not-granted",
-                Map.of("player", targetLabel(target), "id", args[2]));
+        withTarget(sender, args[1], target -> finish(sender, players().revoke(target, args[2]), changed ->
+                send(sender, changed ? "command.revoked" : "command.not-granted",
+                        Map.of("player", targetLabel(target), "id", args[2]))));
     }
 
     private void grantTemporary(CommandSender sender, String[] args) throws IOException {
         admin(sender);
         arity(args, 4, 5);
-        OfflinePlayer target = target(args[1]);
         TagDefinition tag = tag(args[2]);
         String mode = args.length == 5 ? args[4].toLowerCase(Locale.ROOT) : "extend";
         if (!List.of("extend", "reset").contains(mode)) {
             throw problem("command.renewal-invalid");
         }
-        long expiresAt;
+        long duration;
         try {
-            expiresAt = players().grantTemporary(target, tag, TimedGrantMath.parseDuration(args[3]), mode.equals("reset"));
+            duration = TimedGrantMath.parseDuration(args[3]);
         } catch (IllegalArgumentException exception) {
             throw problem("command.duration-invalid");
         }
-        sender.sendMessage(lang().getMessage("command.temporary-granted", Map.of("player", targetLabel(target),
-                        "id", tag.id(), "time", TimedTagText.expiresAt(expiresAt)),
-                Map.of("mode", localized("time.renewal." + mode))));
+        withTarget(sender, args[1], target -> finish(sender, players().grantTemporary(target, tag, duration, mode.equals("reset")),
+                expiresAt -> sender.sendMessage(lang().getMessage("command.temporary-granted", Map.of("player", targetLabel(target),
+                                "id", tag.id(), "time", TimedTagText.expiresAt(expiresAt)),
+                        Map.of("mode", localized("time.renewal." + mode)))),
+                error -> {
+                    if (error instanceof IllegalArgumentException) {
+                        send(sender, "command.duration-invalid");
+                    } else {
+                        commandFailure(sender, error);
+                    }
+                }));
     }
 
     private void revokeTemporary(CommandSender sender, String[] args) throws IOException {
@@ -315,14 +330,16 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         if (!TagDefinition.isValidId(args[2])) {
             throw problem("command.id-invalid");
         }
-        OfflinePlayer target = target(args[1]);
-        boolean changed = players().revokeTemporary(target, args[2]);
-        send(sender, changed ? "command.temporary-revoked" : "command.temporary-not-granted",
-                Map.of("player", targetLabel(target), "id", args[2]));
+        withTarget(sender, args[1], target -> finish(sender, players().revokeTemporary(target, args[2]), changed ->
+                send(sender, changed ? "command.temporary-revoked" : "command.temporary-not-granted",
+                        Map.of("player", targetLabel(target), "id", args[2]))));
     }
 
     private void voucher(CommandSender sender, String[] args) throws IOException {
         admin(sender);
+        if (!plugin.getVoucherManager().available()) {
+            throw problem("voucher.storage-mode-unavailable");
+        }
         if (args.length < 4 || args.length > 5 || !args[1].equalsIgnoreCase("give")) {
             throw problem("voucher.usage");
         }
@@ -354,6 +371,59 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         arity(args, 1, 1);
         boolean success = plugin.reloadPluginSettings();
         send(sender, !success ? "command.reload-failed" : plugin.isEnabled() ? "command.reload-success" : "plugin.disabled-by-config");
+    }
+
+    private void withTarget(CommandSender sender, String value, TargetAction action) throws IOException {
+        if (!players().usesMariaDb() || Bukkit.getPlayerExact(value) != null
+                || value.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+            action.run(target(value));
+            return;
+        }
+        finish(sender, players().findSharedPlayer(value), id -> {
+            try {
+                admin(sender);
+                if (id == null) {
+                    throw new CommandProblem("command.player-unknown", Map.of("player", value));
+                }
+                action.run(Bukkit.getOfflinePlayer(id));
+            } catch (CommandProblem | IOException exception) {
+                commandFailure(sender, exception);
+            }
+        });
+    }
+
+    private <T> void finish(CommandSender sender, CompletableFuture<T> request, Consumer<T> success) {
+        finish(sender, request, success, error -> commandFailure(sender, error));
+    }
+
+    private <T> void finish(CommandSender sender, CompletableFuture<T> request, Consumer<T> success,
+                            Consumer<Throwable> failure) {
+        request.whenComplete((value, error) -> {
+            if (sender instanceof Player player && !player.isOnline()) {
+                return;
+            }
+            if (error == null) {
+                success.accept(value);
+            } else {
+                failure.accept(error instanceof CompletionException ? error.getCause() : error);
+            }
+        });
+    }
+
+    private void commandFailure(CommandSender sender, Throwable error) {
+        if (error instanceof CommandProblem problem) {
+            send(sender, problem.key, problem.values);
+            return;
+        }
+        if (!(error instanceof IOException) || !players().usesMariaDb()) {
+            plugin.getLogger().log(Level.WARNING, "ChadTag command operation failed.", error);
+        }
+        send(sender, players().usesMariaDb() ? "command.shared-profile-unavailable" : "command.storage-error");
+    }
+
+    @FunctionalInterface
+    private interface TargetAction {
+        void run(OfflinePlayer player) throws IOException;
     }
 
     private OfflinePlayer target(String value) {

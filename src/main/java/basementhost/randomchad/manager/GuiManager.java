@@ -34,6 +34,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -191,9 +193,8 @@ public final class GuiManager {
                 selection = data.chatColor().withMode(mode);
             }
         }
-        players().setChatColor(player, selection);
-        player.sendMessage(text("gui.chatcolor.applied"));
-        openChatColors(player, menu.page());
+        finishChange(player, menu, players().setChatColor(player, selection), text("gui.chatcolor.applied"),
+                () -> openChatColors(player, menu.page()));
     }
 
     public void openNameColors(Player player) throws IOException {
@@ -284,9 +285,8 @@ public final class GuiManager {
             }
             selection = new NameColorSelection(NameColorMode.CUSTOM, option.id());
         }
-        players().setNameColor(player, selection);
-        player.sendMessage(text("gui.namecolor.applied"));
-        openNameColors(player, menu.page());
+        finishChange(player, menu, players().setNameColor(player, selection), text("gui.namecolor.applied"),
+                () -> openNameColors(player, menu.page()));
     }
 
     public void openCatalog(Player player, TagPosition position) throws IOException {
@@ -502,11 +502,8 @@ public final class GuiManager {
                 case SORT -> openCatalog(player, menu.catalog().withNextSort());
                 case OPEN_MODE -> openMode(player, menu, action.id());
                 case EQUIP -> equip(player, menu, action.mode());
-                case CLEAR -> {
-                    players().clear(player, action.position(), action.mode());
-                    player.sendMessage(text("command.cleared"));
-                    openHome(player);
-                }
+                case CLEAR -> finishChange(player, menu, players().clear(player, action.position(), action.mode()),
+                        text("command.cleared"), () -> openHome(player));
                 case PREVIOUS, NEXT -> {
                     int page = menu.page() + (action.type() == MenuAction.Type.PREVIOUS ? -1 : 1);
                     if (menu.screen() == TagMenuHolder.Screen.NAME_COLORS) {
@@ -538,37 +535,69 @@ public final class GuiManager {
                 case CHAT_COLORS -> openChatColors(player);
                 case CHAT_MODE, CHAT_PICK -> setChatColor(player, menu, action);
             }
-        } catch (IOException exception) {
-            plugin.getLogger().log(Level.SEVERE, "Could not read/save ChadTag menu data for " + player.getUniqueId(), exception);
-            player.sendMessage(text("command.storage-error"));
-            player.closeInventory();
-        } catch (IllegalArgumentException exception) {
-            // A time-limited permission may change between rendering and confirmation.
-            if ("locked".equals(exception.getMessage()) || "no-attributes".equals(exception.getMessage())) {
-                player.sendMessage(text("command." + exception.getMessage()));
-            } else if ("name-color-locked".equals(exception.getMessage())) {
-                player.sendMessage(text("gui.namecolor.locked"));
-            } else if ("name-color-unavailable".equals(exception.getMessage())) {
-                player.sendMessage(text("gui.namecolor.empty"));
-            } else if ("chat-color-locked".equals(exception.getMessage())) {
-                player.sendMessage(text("gui.chatcolor.locked"));
-            } else {
-                plugin.getLogger().log(Level.WARNING, "Could not process ChadTag menu action.", exception);
-                player.sendMessage(text("gui.action-error"));
-            }
-            player.closeInventory();
+        } catch (IOException | IllegalArgumentException exception) {
+            menuFailure(player, menu, exception);
         }
     }
 
     private void equip(Player player, TagMenuHolder menu, SelectionMode mode) throws IOException {
         PlayerTagData data = players().reconcile(player);
         TagDefinition tag = availableTag(player, data, menu.catalog().position(), menu.tagId());
-        if (tag != null) {
-            players().equip(player, tag, mode);
-            player.sendMessage(message("command.equipped", Map.of("id", tag.id(), "name", tag.name()),
-                    Map.of("mode", text("common.mode." + mode.key()))));
+        if (tag == null) {
+            openCatalog(player, menu.catalog());
+            return;
         }
-        openCatalog(player, menu.catalog());
+        Component applied = message("command.equipped", Map.of("id", tag.id(), "name", tag.name()),
+                Map.of("mode", text("common.mode." + mode.key())));
+        finishChange(player, menu, players().equip(player, tag, mode), applied, () -> openCatalog(player, menu.catalog()));
+    }
+
+    private void finishChange(Player player, TagMenuHolder menu, CompletableFuture<Void> request,
+                              Component message, MenuRefresh refresh) {
+        request.whenComplete((ignored, error) -> {
+            if (!player.isOnline()) {
+                return;
+            }
+            if (error != null) {
+                menuFailure(player, menu, error instanceof CompletionException ? error.getCause() : error);
+                return;
+            }
+            player.sendMessage(message);
+            if (player.getOpenInventory().getTopInventory().getHolder(false) == menu) {
+                try {
+                    refresh.open();
+                } catch (IOException exception) {
+                    menuFailure(player, menu, exception);
+                }
+            }
+        });
+    }
+
+    private void menuFailure(Player player, TagMenuHolder menu, Throwable exception) {
+        if (exception instanceof IOException) {
+            if (!players().usesMariaDb()) {
+                plugin.getLogger().log(Level.SEVERE, "Could not read/save ChadTag menu data for " + player.getUniqueId(), exception);
+            }
+            player.sendMessage(text(players().usesMariaDb() ? "command.shared-profile-unavailable" : "command.storage-error"));
+        } else {
+            // A time-limited permission may change between rendering and confirmation.
+            String key = switch (String.valueOf(exception.getMessage())) {
+                case "locked", "no-attributes" -> "command." + exception.getMessage();
+                case "name-color-locked" -> "gui.namecolor.locked";
+                case "name-color-unavailable" -> "gui.namecolor.empty";
+                case "chat-color-locked" -> "gui.chatcolor.locked";
+                default -> "gui.action-error";
+            };
+            player.sendMessage(text(key));
+        }
+        if (player.getOpenInventory().getTopInventory().getHolder(false) == menu) {
+            player.closeInventory();
+        }
+    }
+
+    @FunctionalInterface
+    private interface MenuRefresh {
+        void open() throws IOException;
     }
 
     private TagDefinition availableTag(Player player, PlayerTagData data, TagPosition position, String id) {

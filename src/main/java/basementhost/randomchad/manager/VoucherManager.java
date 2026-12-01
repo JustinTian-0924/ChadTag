@@ -32,6 +32,9 @@ public final class VoucherManager {
     }
 
     public boolean give(Player player, TagDefinition tag, long durationMillis) throws IOException {
+        if (!available()) {
+            return false;
+        }
         var inventory = player.getInventory();
         ItemStack[] storage = inventory.getStorageContents();
         int slot = 0;
@@ -67,11 +70,19 @@ public final class VoucherManager {
         return item != null && item.getType() == Material.PAPER && item.getPersistentDataContainer().has(key);
     }
 
+    public boolean available() {
+        return store != null;
+    }
+
     public void redeem(Player player, ItemStack interactedItem) {
         var inventory = player.getInventory();
         int slot = inventory.getHeldItemSlot();
         if (!player.hasPermission("chadtag.use") || !player.hasPermission("chadtag.voucher.redeem")) {
             send(player, "command.no-permission");
+            return;
+        }
+        if (!available()) {
+            send(player, "voucher.storage-mode-unavailable");
             return;
         }
         UUID id = readId(interactedItem);

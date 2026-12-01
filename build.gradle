@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'basementhost.randomchad'
-version = '0.2.1'
+version = '0.3.0'
 
 repositories {
     mavenCentral()
@@ -20,9 +20,24 @@ repositories {
     }
 }
 
+configurations {
+    mariaDbDriver {
+        transitive = false
+    }
+}
+
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:26.3.build.+'
     compileOnly 'me.clip:placeholderapi:2.12.3'
+    mariaDbDriver 'org.mariadb.jdbc:mariadb-java-client:3.5.7'
+}
+
+tasks.named('jar') {
+    from({ zipTree(configurations.mariaDbDriver.singleFile) }) {
+        exclude 'module-info.class', 'META-INF/versions/**/module-info.class'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/INDEX.LIST'
+        exclude 'META-INF/services/java.sql.Driver'
+    }
 }
 
 java {

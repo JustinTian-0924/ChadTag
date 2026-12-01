@@ -13,6 +13,7 @@ import basementhost.randomchad.manager.AttributeManager;
 import basementhost.randomchad.manager.PlayerTagManager;
 import basementhost.randomchad.manager.TagManager;
 import basementhost.randomchad.manager.GuiManager;
+import basementhost.randomchad.manager.MariaDbProfiles;
 import basementhost.randomchad.manager.PlaceholderManager;
 import basementhost.randomchad.manager.NameColorManager;
 import basementhost.randomchad.manager.ChatColorManager;
@@ -23,6 +24,7 @@ import basementhost.randomchad.model.StorageSettings;
 import basementhost.randomchad.model.TagCatalog;
 import basementhost.randomchad.model.TitleVoucher;
 import basementhost.randomchad.storage.PlayerDataStore;
+import basementhost.randomchad.storage.MariaDbPlayerStore;
 import basementhost.randomchad.storage.RecordStore;
 import basementhost.randomchad.storage.SqliteStorage;
 import basementhost.randomchad.storage.VoucherStore;
@@ -57,6 +59,7 @@ public final class ChadTag extends JavaPlugin {
     private BukkitTask autosaveTask;
     private BukkitTask attributeTask;
     private BukkitTask expirationTask;
+    private BukkitTask sharedProfilesTask;
 
     @Override
     public void onEnable() {
@@ -103,9 +106,13 @@ public final class ChadTag extends JavaPlugin {
 
     private void initializeStorage(StorageSettings storage) throws IOException {
         Path dataFolder = getDataFolder().toPath();
-        RecordStore<PlayerTagData> players;
-        RecordStore<TitleVoucher> vouchers;
-        if (storage.mode() == StorageSettings.Mode.SQLITE) {
+        RecordStore<PlayerTagData> players = null;
+        RecordStore<TitleVoucher> vouchers = null;
+        if (storage.mode() == StorageSettings.Mode.MARIADB) {
+            MariaDbProfiles profiles = new MariaDbProfiles(this, new MariaDbPlayerStore(storage.mariaDb()));
+            playerTagManager = new PlayerTagManager(tagManager, profiles, getLogger());
+            profiles.start().thenRun(() -> getLogger().info("Connected to MariaDB for shared ChadTag profiles."));
+        } else if (storage.mode() == StorageSettings.Mode.SQLITE) {
             sqliteStorage = SqliteStorage.open(dataFolder, storage.migrateFromYaml(), getLogger());
             players = sqliteStorage.players();
             vouchers = sqliteStorage.vouchers();
@@ -117,7 +124,9 @@ public final class ChadTag extends JavaPlugin {
                 getLogger().warning("Using YAML storage while data.db exists. The YAML saves may contain older progress.");
             }
         }
-        playerTagManager = new PlayerTagManager(tagManager, players, getLogger());
+        if (players != null) {
+            playerTagManager = new PlayerTagManager(tagManager, players, getLogger());
+        }
         voucherManager = new VoucherManager(this, vouchers);
         playerTagManager.setSelectionListener((player, attributesChanged) -> {
             if (attributesChanged) {
@@ -207,6 +216,10 @@ public final class ChadTag extends JavaPlugin {
     }
 
     public void loadPlayer(Player player) {
+        if (playerTagManager.usesMariaDb()) {
+            playerTagManager.loadRemote(player);
+            return;
+        }
         try {
             playerTagManager.reconcile(player);
             attributeManager.refresh(player);
@@ -227,8 +240,13 @@ public final class ChadTag extends JavaPlugin {
             placeholderManager.refreshOnline();
         },
                 settings.permissionCheckTicks(), settings.permissionCheckTicks());
-        autosaveTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::saveDirty,
-                settings.autosaveTicks(), settings.autosaveTicks());
+        if (playerTagManager.usesMariaDb()) {
+            long interval = settings.storage().mariaDb().refreshTicks();
+            sharedProfilesTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::refreshRemote, interval, interval);
+        } else {
+            autosaveTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::saveDirty,
+                    settings.autosaveTicks(), settings.autosaveTicks());
+        }
         if (settings.attributes().periodicEnabled()) {
             attributeTask = getServer().getScheduler().runTaskTimer(this, attributeManager::refreshActive,
                     settings.attributes().refreshTicks(), settings.attributes().refreshTicks());
@@ -251,6 +269,10 @@ public final class ChadTag extends JavaPlugin {
         }
         if (expirationTask != null) {
             expirationTask.cancel();
+        }
+        if (sharedProfilesTask != null) {
+            sharedProfilesTask.cancel();
+            sharedProfilesTask = null;
         }
     }
 

@@ -46,6 +46,7 @@ common:
     error: '<red>计算失败，请检查控制台</red>'
 
 voucher:
+  storage-mode-unavailable: '<yellow>当前 MariaDB 模式暂未开放称号兑换券。已有券可以继续保留。</yellow>'
   item: '<gold>称号兑换券 · {name}</gold>'
   permanent: '永久授权'
   duration: '{days}天 {hours}时 {minutes}分 {seconds}秒'
@@ -78,6 +79,7 @@ command:
   no-permission: '<red>你没有使用此指令的权限。</red>'
   player-only: '<red>此操作需要玩家在游戏内执行。控制台可使用 /ctag status <玩家名|UUID>。</red>'
   storage-error: '<red>无法读取或保存玩家数据，本次操作未确认成功。请检查控制台；无法读取的数据文件不会被覆盖。</red>'
+  shared-profile-unavailable: '<red>跨服资料尚未就绪，或本次操作未能确认。请核对当前状态后再重试。</red>'
   position-invalid: '<red>位置必须为 prefix（前缀）或 suffix（后缀）。</red>'
   mode-invalid: '<red>模式必须为 display（显示）、attributes（属性）或 both（两者）。</red>'
   page-invalid: '<red>请输入列表范围内的有效页码。</red>'

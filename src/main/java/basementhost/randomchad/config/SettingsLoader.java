@@ -26,6 +26,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -56,18 +58,68 @@ public final class SettingsLoader {
 
     private static StorageSettings loadStorage(YamlConfiguration config) {
         if (!config.contains("storage")) {
-            return new StorageSettings(StorageSettings.Mode.YAML, false);
+            return new StorageSettings(StorageSettings.Mode.YAML, false, null);
         }
         ConfigurationSection section = config.getConfigurationSection("storage");
-        if (section == null || !Set.of("mode", "migrate-from-yaml").containsAll(section.getKeys(false))) {
-            throw new IllegalArgumentException("storage only accepts mode and migrate-from-yaml.");
+        if (section == null || !Set.of("mode", "migrate-from-yaml", "refresh-interval-ticks", "ssl-mode", "mariadb")
+                .containsAll(section.getKeys(false))) {
+            throw new IllegalArgumentException("Unknown storage option. Check the storage section in config.yml.");
         }
         StorageSettings.Mode mode = switch (ConfigValues.text(section, "mode", "yaml").trim().toLowerCase(Locale.ROOT)) {
             case "yaml" -> StorageSettings.Mode.YAML;
             case "sqlite" -> StorageSettings.Mode.SQLITE;
-            default -> throw new IllegalArgumentException("storage.mode must be yaml or sqlite.");
+            case "mariadb" -> StorageSettings.Mode.MARIADB;
+            default -> throw new IllegalArgumentException("storage.mode must be yaml, sqlite or mariadb.");
         };
-        return new StorageSettings(mode, ConfigValues.bool(section, "migrate-from-yaml", false));
+        StorageSettings.MariaDb mariaDb = mode == StorageSettings.Mode.MARIADB ? loadMariaDb(config, section) : null;
+        return new StorageSettings(mode, ConfigValues.bool(section, "migrate-from-yaml", false), mariaDb);
+    }
+
+    private static StorageSettings.MariaDb loadMariaDb(YamlConfiguration config, ConfigurationSection storage) {
+        if (!config.contains("mysql_settings") && storage.isConfigurationSection("mariadb")) {
+            // Keep previously configured servers working until they move their connection fields.
+            ConfigurationSection legacy = storage.getConfigurationSection("mariadb");
+            if (!Set.of("jdbc-url", "username", "password", "refresh-interval-ticks").containsAll(legacy.getKeys(false))) {
+                throw new IllegalArgumentException("Unknown option in legacy storage.mariadb.");
+            }
+            return new StorageSettings.MariaDb(ConfigValues.text(legacy, "jdbc-url", "").trim(),
+                    ConfigValues.text(legacy, "username", "").trim(), ConfigValues.text(legacy, "password", ""),
+                    ConfigValues.integer(legacy, "refresh-interval-ticks", 100, 20, 1200));
+        }
+        ConfigurationSection mysql = config.getConfigurationSection("mysql_settings");
+        if (mysql == null || !Set.of("host", "port", "database", "user", "password").containsAll(mysql.getKeys(false))) {
+            throw new IllegalArgumentException("MariaDB mode requires mysql_settings with host, port, database, user and password.");
+        }
+        String host = ConfigValues.text(mysql, "host", "").trim();
+        int port = (int) ConfigValues.integer(mysql, "port", 3306, 1, 65535);
+        String database = ConfigValues.text(mysql, "database", "");
+        String user = ConfigValues.text(mysql, "user", "").trim();
+        String password = ConfigValues.text(mysql, "password", "");
+        if (host.isEmpty() || database.isBlank() || user.isEmpty()) {
+            throw new IllegalArgumentException("mysql_settings.host, database and user must be nonempty.");
+        }
+        if (database.indexOf('?') >= 0 || database.indexOf('/') >= 0 || database.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("mysql_settings.database must be a database name without URL separators or control characters.");
+        }
+        String sslMode = ConfigValues.text(storage, "ssl-mode", "disable").trim().toLowerCase(Locale.ROOT);
+        if (!Set.of("disable", "trust", "verify-ca", "verify-full").contains(sslMode)) {
+            throw new IllegalArgumentException("storage.ssl-mode must be disable, trust, verify-ca or verify-full.");
+        }
+        return new StorageSettings.MariaDb("jdbc:mariadb://" + mariaDbAuthority(host, port) + "/" + database + "?sslMode=" + sslMode,
+                user, password, ConfigValues.integer(storage, "refresh-interval-ticks", 100, 20, 1200));
+    }
+
+    private static String mariaDbAuthority(String host, int port) {
+        String expectedHost = host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+        try {
+            URI address = new URI("mariadb", null, host, port, null, null, null);
+            if (expectedHost.equals(address.getHost()) && address.getPort() == port) {
+                return address.getRawAuthority();
+            }
+        } catch (URISyntaxException exception) {
+            // Use a configuration error without including the original value.
+        }
+        throw new IllegalArgumentException("mysql_settings.host must be a hostname or IP address.");
     }
 
     private static ExpiryReminderSettings loadExpiryReminders(YamlConfiguration config) {
