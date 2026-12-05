@@ -33,13 +33,7 @@ public final class SqliteStorage implements Closeable {
         Files.createDirectories(dataFolder);
         Path database = dataFolder.resolve("data.db");
         try {
-            // Paper provides the driver. Load it only when SQLite is selected.
-            Class.forName("org.sqlite.JDBC");
-        } catch (ClassNotFoundException | LinkageError exception) {
-            throw new IOException("Could not load the SQLite JDBC driver on this server.", exception);
-        }
-        try {
-            SqliteStorage storage = new SqliteStorage(DriverManager.getConnection("jdbc:sqlite:" + database.toAbsolutePath()));
+            SqliteStorage storage = new SqliteStorage(connect(database.toAbsolutePath().toString()));
             try {
                 storage.initialize(dataFolder.resolve("data"), migrateFromYaml, logger);
                 return storage;
@@ -54,6 +48,45 @@ public final class SqliteStorage implements Closeable {
         } catch (SQLException | LinkageError exception) {
             throw new IOException("Could not open or initialize " + database, exception);
         }
+    }
+
+    private static Connection connect(String address) throws SQLException, IOException {
+        try {
+            // Paper provides the driver.
+            Class.forName("org.sqlite.JDBC");
+        } catch (ClassNotFoundException | LinkageError exception) {
+            throw new IOException("Could not load the SQLite JDBC driver on this server.", exception);
+        }
+        return DriverManager.getConnection("jdbc:sqlite:" + address);
+    }
+
+    static ImportCounts readForImport(Path database, ImportRecord<PlayerTagData> playerSink,
+                                     ImportRecord<TitleVoucher> voucherSink) throws SQLException, IOException {
+        if (!Files.isRegularFile(database)) {
+            throw new IOException("SQLite import source is missing. Expected plugins/ChadTag/data.db.");
+        }
+        try (Connection source = connect(database.toAbsolutePath().toUri().toASCIIString() + "?mode=ro")) {
+            // Read both tables from the same SQLite snapshot without writing to the source.
+            source.setAutoCommit(false);
+            SqliteStorage snapshot = new SqliteStorage(source);
+            int players = snapshot.players.copyTo(playerSink);
+            int vouchers = snapshot.vouchers.copyTo(voucherSink);
+            if (players == 0 && vouchers == 0) {
+                throw new IOException("SQLite import source has no ChadTag player or voucher records.");
+            }
+            source.commit();
+            return new ImportCounts(players, vouchers, false);
+        } catch (LinkageError exception) {
+            throw new IOException("Could not open the SQLite source using Paper's SQLite driver.", exception);
+        }
+    }
+
+    @FunctionalInterface
+    interface ImportRecord<T> {
+        void accept(T record) throws SQLException, IOException;
+    }
+
+    public record ImportCounts(int players, int vouchers, boolean alreadyImported) {
     }
 
     public RecordStore<PlayerTagData> players() {
@@ -203,6 +236,28 @@ public final class SqliteStorage implements Closeable {
                 }
                 save(read.read(id, Files.readString(file), file.toString()));
             }
+        }
+
+        private int copyTo(ImportRecord<T> sink) throws SQLException, IOException {
+            int count = 0;
+            try (var query = connection.createStatement();
+                 var rows = query.executeQuery("SELECT id, payload FROM " + table)) {
+                while (rows.next()) {
+                    String key = rows.getString("id");
+                    UUID id;
+                    try {
+                        id = UUID.fromString(key);
+                        if (!id.toString().equals(key)) {
+                            throw new IllegalArgumentException("Expected a canonical UUID.");
+                        }
+                    } catch (IllegalArgumentException exception) {
+                        throw new IOException("Invalid record ID in SQLite table " + table, exception);
+                    }
+                    sink.accept(read.read(id, rows.getString("payload"), "data.db/" + table + "/" + id));
+                    count++;
+                }
+            }
+            return count;
         }
 
         @Override

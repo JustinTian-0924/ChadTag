@@ -163,6 +163,13 @@ public final class PlayerTagManager {
         publish(effective, forceAttributes, player);
     }
 
+    public void applyVoucherProfile(Player player, Profile profile) {
+        RemoteSession session = sessions.get(player.getUniqueId());
+        if (session != null && session.player == player) {
+            acceptRemote(session, profile, false);
+        }
+    }
+
     private PlayerTagData remoteView(Player player, PlayerTagData raw) {
         long now = System.currentTimeMillis();
         return sanitized(player, raw.expireOffline(now), now);

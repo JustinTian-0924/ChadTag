@@ -2,8 +2,12 @@ package basementhost.randomchad.storage;
 
 import basementhost.randomchad.model.PlayerTagData;
 import basementhost.randomchad.model.StorageSettings;
+import basementhost.randomchad.model.TitleVoucher;
+import basementhost.randomchad.storage.SqliteStorage.ImportCounts;
+import basementhost.randomchad.util.TimedGrantMath;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverManager;
@@ -15,6 +19,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.UUID;
 
 // One background worker owns this store and its connection.
@@ -62,6 +67,17 @@ public final class MariaDbPlayerStore implements AutoCloseable {
                         INDEX chadtag_profile_name (name_key)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                     """);
+            statement.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS chadtag_vouchers (
+                        voucher_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+                        payload LONGTEXT NOT NULL
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                    """);
+            statement.executeUpdate("""
+                    CREATE TABLE IF NOT EXISTS chadtag_storage_meta (
+                        entry_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY
+                    ) ENGINE=InnoDB
+                    """);
         } catch (SQLException exception) {
             try {
                 opened.close();
@@ -74,13 +90,175 @@ public final class MariaDbPlayerStore implements AutoCloseable {
     }
 
     public Profile load(UUID id) throws SQLException, IOException {
+        return load(id, false);
+    }
+
+    private Profile load(UUID id, boolean forUpdate) throws SQLException, IOException {
         try (var statement = connection.prepareStatement("""
                 SELECT revision, payload FROM chadtag_player_profiles WHERE player_id = ?
-                """)) {
+                """ + (forUpdate ? " FOR UPDATE" : ""))) {
             statement.setString(1, id.toString());
             try (var rows = statement.executeQuery()) {
                 return rows.next() ? read(id, rows) : Profile.empty(id);
             }
+        }
+    }
+
+    public void issueVoucher(TitleVoucher voucher) throws SQLException, IOException {
+        if (!insertVoucher(voucher)) {
+            throw new IOException("The voucher ID already exists in MariaDB.");
+        }
+    }
+
+    public VoucherRedemption redeemVoucher(UUID id, UUID playerId, String playerName, Set<String> enabledTags)
+            throws SQLException, IOException {
+        return transaction(() -> {
+            // Every redeemer of the same serial locks this row before reading or changing a profile.
+            TitleVoucher voucher = lockVoucher(id);
+            if (voucher == null) {
+                return VoucherRedemption.rejected(VoucherStatus.INVALID);
+            }
+            if (voucher.redeemed()) {
+                return VoucherRedemption.rejected(VoucherStatus.SPENT);
+            }
+            if (voucher.reservedBy() != null && load(voucher.reservedBy()).data().voucherReceipts().contains(id)) {
+                // A SQLite voucher can have a saved receipt from before its final update.
+                markVoucherSpent(voucher.complete());
+                return VoucherRedemption.rejected(VoucherStatus.SPENT);
+            }
+            if (!enabledTags.contains(voucher.tagId())) {
+                return VoucherRedemption.rejected(VoucherStatus.UNAVAILABLE);
+            }
+            Profile current = lockOrCreateProfile(playerId);
+            if (current.data().voucherReceipts().contains(id)) {
+                markVoucherSpent(voucher.reserve(playerId).complete());
+                return VoucherRedemption.rejected(VoucherStatus.SPENT);
+            }
+            String tag = voucher.tagId();
+            if (current.data().grants().contains(tag)) {
+                return VoucherRedemption.rejected(VoucherStatus.ALREADY_PERMANENT);
+            }
+            long now = System.currentTimeMillis();
+            long expiry = voucher.durationMillis() == 0 ? 0
+                    : TimedGrantMath.deadline(current.data().temporaryGrants().get(tag), now, voucher.durationMillis(), false);
+            PlayerTagData updated = current.data().expireOffline(now).withName(playerName);
+            updated = expiry == 0 ? updated.withGrant(tag, true) : updated.withTemporaryGrant(tag, expiry);
+            updated = updated.withVoucherReceipt(id);
+            if (!save(current.revision(), updated)) {
+                throw new SQLException("Could not update the locked ChadTag profile.");
+            }
+            markVoucherSpent(voucher.reserve(playerId).complete());
+            return new VoucherRedemption(VoucherStatus.REDEEMED, tag, expiry, new Profile(current.revision() + 1, updated));
+        });
+    }
+
+    private Profile lockOrCreateProfile(UUID id) throws SQLException, IOException {
+        try (var statement = connection.prepareStatement("""
+                INSERT INTO chadtag_player_profiles (player_id, name_key, revision, payload) VALUES (?, NULL, 1, ?)
+                ON DUPLICATE KEY UPDATE player_id = VALUES(player_id)
+                """)) {
+            statement.setString(1, id.toString());
+            statement.setString(2, PlayerDataStore.encode(PlayerTagData.empty(id)));
+            statement.executeUpdate();
+        }
+        return load(id, true);
+    }
+
+    private TitleVoucher lockVoucher(UUID id) throws SQLException, IOException {
+        try (var statement = connection.prepareStatement("""
+                SELECT payload FROM chadtag_vouchers WHERE voucher_id = ? FOR UPDATE
+                """)) {
+            statement.setString(1, id.toString());
+            try (var rows = statement.executeQuery()) {
+                return rows.next() ? VoucherStore.read(id, rows.getString(1), "MariaDB/chadtag_vouchers/" + id) : null;
+            }
+        }
+    }
+
+    private boolean insertVoucher(TitleVoucher voucher) throws SQLException {
+        try (var statement = connection.prepareStatement("INSERT INTO chadtag_vouchers (voucher_id, payload) VALUES (?, ?)")) {
+            statement.setString(1, voucher.id().toString());
+            statement.setString(2, VoucherStore.encode(voucher));
+            return statement.executeUpdate() == 1;
+        } catch (SQLException exception) {
+            if (exception.getErrorCode() == 1062) {
+                return false;
+            }
+            throw exception;
+        }
+    }
+
+    private void markVoucherSpent(TitleVoucher voucher) throws SQLException {
+        try (var statement = connection.prepareStatement("UPDATE chadtag_vouchers SET payload = ? WHERE voucher_id = ?")) {
+            statement.setString(1, VoucherStore.encode(voucher));
+            statement.setString(2, voucher.id().toString());
+            if (statement.executeUpdate() != 1) {
+                throw new SQLException("Could not mark the locked ChadTag voucher as spent.");
+            }
+        }
+    }
+
+    public ImportCounts importSqlite(Path database) throws SQLException, IOException {
+        return transaction(() -> {
+            // The marker claims this target and commits only with both sets of records.
+            try (var statement = connection.createStatement()) {
+                statement.executeUpdate("INSERT INTO chadtag_storage_meta (entry_key) VALUES ('sqlite-import-complete')");
+            } catch (SQLException exception) {
+                if (exception.getErrorCode() == 1062) {
+                    return new ImportCounts(0, 0, true);
+                }
+                throw exception;
+            }
+            return SqliteStorage.readForImport(database, player -> {
+                if (!save(0, player)) {
+                    throw new IOException("SQLite import conflicts with existing MariaDB player " + player.playerId()
+                            + ". Use a separate target database or resolve the conflict before importing.");
+                }
+            }, voucher -> {
+                if (!insertVoucher(voucher)) {
+                    throw new IOException("SQLite import conflicts with existing MariaDB voucher " + voucher.id()
+                            + ". Use a separate target database or resolve the conflict before importing.");
+                }
+            });
+        });
+    }
+
+    private <T> T transaction(Transaction<T> operation) throws SQLException, IOException {
+        connection.setAutoCommit(false);
+        T result;
+        try {
+            result = operation.run();
+            connection.commit();
+        } catch (SQLException | IOException | RuntimeException exception) {
+            try {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            } catch (SQLException rollbackFailure) {
+                exception.addSuppressed(rollbackFailure);
+                try {
+                    close();
+                } catch (SQLException closeFailure) {
+                    exception.addSuppressed(closeFailure);
+                }
+            }
+            throw exception;
+        }
+        connection.setAutoCommit(true);
+        return result;
+    }
+
+    @FunctionalInterface
+    private interface Transaction<T> {
+        T run() throws SQLException, IOException;
+    }
+
+    public enum VoucherStatus {
+        REDEEMED, INVALID, SPENT, UNAVAILABLE, ALREADY_PERMANENT
+    }
+
+    public record VoucherRedemption(VoucherStatus status, String tagId, long expiresAt, Profile profile) {
+        private static VoucherRedemption rejected(VoucherStatus status) {
+            return new VoucherRedemption(status, null, 0, null);
         }
     }
 

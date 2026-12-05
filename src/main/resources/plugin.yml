@@ -1,5 +1,5 @@
 name: ChadTag
-version: 0.3.0
+version: 0.3.1
 main: basementhost.randomchad.ChadTag
 api-version: '26.3'
 description: Collectible prefix and suffix tags with independent display and attribute selections.
@@ -21,8 +21,17 @@ permissions:
   chadtag.voucher.redeem:
     description: Allows a player to redeem a ChadTag title voucher.
     default: true
+  chadtag.tag.settler:
+    description: Unlocks the bundled Settler cosmetic prefix.
+    default: true
+  chadtag.tag.campfire:
+    description: Unlocks the bundled Campfire cosmetic suffix.
+    default: true
   chadtag.tag.vip:
     description: Unlocks the bundled VIP tag without a permanent grant.
+    default: false
+  chadtag.tag.aurora:
+    description: Unlocks the bundled Aurora cosmetic suffix without a permanent grant.
     default: false
   chadtag.namecolor.custom:
     description: Allows choosing a custom name color from the configured GUI palette.

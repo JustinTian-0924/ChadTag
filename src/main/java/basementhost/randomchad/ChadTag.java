@@ -108,8 +108,10 @@ public final class ChadTag extends JavaPlugin {
         Path dataFolder = getDataFolder().toPath();
         RecordStore<PlayerTagData> players = null;
         RecordStore<TitleVoucher> vouchers = null;
+        MariaDbProfiles profiles = null;
         if (storage.mode() == StorageSettings.Mode.MARIADB) {
-            MariaDbProfiles profiles = new MariaDbProfiles(this, new MariaDbPlayerStore(storage.mariaDb()));
+            Path sqliteSource = storage.importFromSqlite() ? dataFolder.resolve("data.db") : null;
+            profiles = new MariaDbProfiles(this, new MariaDbPlayerStore(storage.mariaDb()), sqliteSource);
             playerTagManager = new PlayerTagManager(tagManager, profiles, getLogger());
             profiles.start().thenRun(() -> getLogger().info("Connected to MariaDB for shared ChadTag profiles."));
         } else if (storage.mode() == StorageSettings.Mode.SQLITE) {
@@ -127,7 +129,7 @@ public final class ChadTag extends JavaPlugin {
         if (players != null) {
             playerTagManager = new PlayerTagManager(tagManager, players, getLogger());
         }
-        voucherManager = new VoucherManager(this, vouchers);
+        voucherManager = new VoucherManager(this, vouchers, profiles);
         playerTagManager.setSelectionListener((player, attributesChanged) -> {
             if (attributesChanged) {
                 attributeManager.refresh(player);

@@ -1,12 +1,15 @@
 package basementhost.randomchad.model;
 
-public record StorageSettings(Mode mode, boolean migrateFromYaml, MariaDb mariaDb) {
+public record StorageSettings(Mode mode, boolean migrateFromYaml, boolean importFromSqlite, MariaDb mariaDb) {
     public StorageSettings {
         if (migrateFromYaml && mode != Mode.SQLITE) {
             throw new IllegalArgumentException("storage.migrate-from-yaml requires storage.mode: sqlite.");
         }
         if (mode == Mode.MARIADB && mariaDb == null) {
             throw new IllegalArgumentException("mysql_settings is required in MariaDB mode.");
+        }
+        if (importFromSqlite && mode != Mode.MARIADB) {
+            throw new IllegalArgumentException("storage.import-from-sqlite requires storage.mode: mariadb.");
         }
     }
 

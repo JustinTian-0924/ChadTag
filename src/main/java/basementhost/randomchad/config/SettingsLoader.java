@@ -58,10 +58,11 @@ public final class SettingsLoader {
 
     private static StorageSettings loadStorage(YamlConfiguration config) {
         if (!config.contains("storage")) {
-            return new StorageSettings(StorageSettings.Mode.YAML, false, null);
+            return new StorageSettings(StorageSettings.Mode.YAML, false, false, null);
         }
         ConfigurationSection section = config.getConfigurationSection("storage");
-        if (section == null || !Set.of("mode", "migrate-from-yaml", "refresh-interval-ticks", "ssl-mode", "mariadb")
+        if (section == null || !Set.of("mode", "migrate-from-yaml", "import-from-sqlite",
+                        "refresh-interval-ticks", "ssl-mode", "mariadb")
                 .containsAll(section.getKeys(false))) {
             throw new IllegalArgumentException("Unknown storage option. Check the storage section in config.yml.");
         }
@@ -72,7 +73,8 @@ public final class SettingsLoader {
             default -> throw new IllegalArgumentException("storage.mode must be yaml, sqlite or mariadb.");
         };
         StorageSettings.MariaDb mariaDb = mode == StorageSettings.Mode.MARIADB ? loadMariaDb(config, section) : null;
-        return new StorageSettings(mode, ConfigValues.bool(section, "migrate-from-yaml", false), mariaDb);
+        return new StorageSettings(mode, ConfigValues.bool(section, "migrate-from-yaml", false),
+                ConfigValues.bool(section, "import-from-sqlite", false), mariaDb);
     }
 
     private static StorageSettings.MariaDb loadMariaDb(YamlConfiguration config, ConfigurationSection storage) {

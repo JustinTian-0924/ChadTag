@@ -337,9 +337,6 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
 
     private void voucher(CommandSender sender, String[] args) throws IOException {
         admin(sender);
-        if (!plugin.getVoucherManager().available()) {
-            throw problem("voucher.storage-mode-unavailable");
-        }
         if (args.length < 4 || args.length > 5 || !args[1].equalsIgnoreCase("give")) {
             throw problem("voucher.usage");
         }
@@ -360,10 +357,13 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                 throw problem("command.duration-invalid");
             }
         }
-        if (!plugin.getVoucherManager().give(recipient, tag, duration)) {
-            throw problem("voucher.inventory-full");
-        }
-        send(sender, "voucher.issued", Map.of("player", recipient.getName(), "name", tag.name()));
+        finish(sender, plugin.getVoucherManager().give(recipient, tag, duration), result -> {
+            switch (result) {
+                case INVENTORY_FULL -> send(sender, "voucher.inventory-full");
+                case PLAYER_OFFLINE -> send(sender, "voucher.player-offline");
+                case ISSUED -> send(sender, "voucher.issued", Map.of("player", recipient.getName(), "name", tag.name()));
+            }
+        });
     }
 
     private void reload(CommandSender sender, String[] args) {

@@ -46,7 +46,7 @@ common:
     error: '<red>Calculation failed; check the console</red>'
 
 voucher:
-  storage-mode-unavailable: '<yellow>Title vouchers are currently unavailable in MariaDB mode. Existing items can be kept.</yellow>'
+  pending: '<yellow>A voucher redemption is already in progress.</yellow>'
   item: '<gold>Title voucher · {name}</gold>'
   permanent: 'Permanent access'
   duration: '{days}d {hours}h {minutes}m {seconds}s'

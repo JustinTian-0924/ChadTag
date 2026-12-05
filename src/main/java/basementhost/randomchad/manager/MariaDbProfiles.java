@@ -2,12 +2,16 @@ package basementhost.randomchad.manager;
 
 import basementhost.randomchad.ChadTag;
 import basementhost.randomchad.model.PlayerTagData;
+import basementhost.randomchad.model.TitleVoucher;
 import basementhost.randomchad.storage.MariaDbPlayerStore;
 import basementhost.randomchad.storage.MariaDbPlayerStore.Profile;
+import basementhost.randomchad.storage.MariaDbPlayerStore.VoucherRedemption;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
@@ -20,14 +24,18 @@ import java.util.logging.Level;
 public final class MariaDbProfiles implements AutoCloseable {
     private final ChadTag plugin;
     private final MariaDbPlayerStore store;
+    private final Path sqliteImportSource;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(128), task -> new Thread(task, "ChadTag-MariaDB"));
     private volatile boolean closed;
     private long retryAt;
+    private boolean sqliteImportReady;
 
-    public MariaDbProfiles(ChadTag plugin, MariaDbPlayerStore store) {
+    public MariaDbProfiles(ChadTag plugin, MariaDbPlayerStore store, Path sqliteImportSource) {
         this.plugin = plugin;
         this.store = store;
+        this.sqliteImportSource = sqliteImportSource;
+        sqliteImportReady = sqliteImportSource == null;
     }
 
     public CompletableFuture<Void> start() {
@@ -50,6 +58,31 @@ public final class MariaDbProfiles implements AutoCloseable {
         return submit(() -> store.findByName(name));
     }
 
+    public CompletableFuture<Void> issueVoucher(TitleVoucher voucher) {
+        return submit(() -> {
+            store.issueVoucher(voucher);
+            return null;
+        });
+    }
+
+    public CompletableFuture<VoucherRedemption> redeemVoucher(UUID id, UUID playerId, String name, Set<String> enabledTags) {
+        return submit(() -> store.redeemVoucher(id, playerId, name, enabledTags));
+    }
+
+    private void completeSqliteImport() throws SQLException, IOException {
+        if (sqliteImportReady) {
+            return;
+        }
+        var result = store.importSqlite(sqliteImportSource);
+        if (result.alreadyImported()) {
+            plugin.getLogger().info("SQLite import was already completed for this MariaDB database.");
+        } else {
+            plugin.getLogger().info("Imported " + result.players() + " SQLite player profiles and "
+                    + result.vouchers() + " vouchers into MariaDB.");
+        }
+        sqliteImportReady = true;
+    }
+
     private <T> CompletableFuture<T> submit(DatabaseAction<T> action) {
         if (closed) {
             return CompletableFuture.failedFuture(new IOException("ChadTag storage has stopped."));
@@ -63,16 +96,23 @@ public final class MariaDbProfiles implements AutoCloseable {
                 }
                 try {
                     store.connect();
+                    completeSqliteImport();
                     T value = action.run();
                     deliver(() -> result.complete(value));
                 } catch (SQLException exception) {
                     closeConnection();
                     retryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-                    plugin.getLogger().log(Level.WARNING, "ChadTag MariaDB request failed (SQL state "
+                    String operation = sqliteImportReady ? "ChadTag MariaDB request" : "ChadTag MariaDB startup/SQLite import";
+                    plugin.getLogger().log(Level.WARNING, operation + " failed (SQL state "
                             + exception.getSQLState() + ", error " + exception.getErrorCode() + ").");
                     deliver(() -> result.completeExceptionally(new IOException("MariaDB did not confirm the operation.")));
                 } catch (IOException | RuntimeException exception) {
-                    plugin.getLogger().warning("ChadTag could not process a shared profile (" + exception.getClass().getSimpleName() + ").");
+                    if (!sqliteImportReady) {
+                        retryAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                        plugin.getLogger().warning("ChadTag SQLite import was not confirmed: " + exception.getMessage());
+                    } else {
+                        plugin.getLogger().warning("ChadTag could not process a MariaDB operation (" + exception.getClass().getSimpleName() + ").");
+                    }
                     deliver(() -> result.completeExceptionally(exception));
                 }
             });

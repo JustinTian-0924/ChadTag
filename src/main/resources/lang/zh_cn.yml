@@ -46,7 +46,7 @@ common:
     error: '<red>计算失败，请检查控制台</red>'
 
 voucher:
-  storage-mode-unavailable: '<yellow>当前 MariaDB 模式暂未开放称号兑换券。已有券可以继续保留。</yellow>'
+  pending: '<yellow>正在确认上一张兑换券，请稍候。</yellow>'
   item: '<gold>称号兑换券 · {name}</gold>'
   permanent: '永久授权'
   duration: '{days}天 {hours}时 {minutes}分 {seconds}秒'

@@ -1,86 +1,413 @@
 schema-version: 1
 
-# IDs are permanent: lowercase letters, digits, _ and -, maximum 64 characters.
-# name is plain text; display and description support MiniMessage.
-# position is fixed: prefix or suffix.
-# A tag is unlocked by a permanent grant, an active temporary grant OR its permission node.
-# An empty permission means it must be unlocked by a permanent or temporary grant.
-# An empty attributes section makes a tag display-only.
-# Attribute source slots apply actual bonuses; display slots are cosmetic.
-# Same-mode percentages are summed before calculating the contribution.
-# All three modes use a reference that excludes ChadTag's own modifiers.
-# icon is optional and uses a valid non-air item material; old definitions keep working.
-# Display slots can be exported through the optional %ctag_...% PlaceholderAPI expansion.
-# Categories and tag order are optional. Lower order values appear first.
-# Ties keep YAML order. Tags without a category are grouped after configured categories.
+# Survival catalog for Paper 26.3. Players can select a display and an attribute title for each position.
+# Keep IDs and positions stable after players earn their titles. Lower order values appear first.
+# name is plain text. display and description accept MiniMessage.
+# Permanent grants, active temporary grants and permissions are independent ways to unlock a title.
+# An empty permission allows grants and vouchers. Settler and Campfire are available by default.
+# Only attribute selections grant bonuses. attributes: {} makes a title cosmetic.
+# flat adds fixed points. base_percent uses the base value. total_percent uses the value with equipment.
+# Write 5 for 5%. Bonuses from the two attribute slots add together. The limits in config.yml still apply.
+# Try /ctag grant <player> trail_scout or /ctag voucher give <player> deep_diver 7d.
+
 categories:
-  vip:
-    name: 贵宾
-    icon: GOLD_INGOT
+  starter:
+    name: Starter Titles
+    icon: OAK_SAPLING
     order: 10
   exploration:
-    name: 探险
+    name: Exploration
     icon: COMPASS
     order: 20
+  workshop:
+    name: Workshop
+    icon: IRON_PICKAXE
+    order: 30
+  waterways:
+    name: Waterways
+    icon: NAUTILUS_SHELL
+    order: 40
+  combat:
+    name: Survival and Combat
+    icon: SHIELD
+    order: 50
+  vip:
+    name: Honors and Cosmetics
+    icon: GOLD_INGOT
+    order: 60
 
 tags:
-  vip:
+  settler:
     enabled: true
     position: prefix
-    name: 贵宾
-    category: vip
-    display: '<gold>[VIP]</gold>'
-    icon: GOLD_INGOT
+    name: Settler
+    category: starter
+    order: 10
+    display: '<gray>[Settler]</gray>'
+    icon: OAK_SAPLING
     description:
-      - '<gray>贵宾身份的专属外观。</gray>'
-    unlock-hint: '获得 VIP 权限，或由管理员发放。'
-    permission: chadtag.tag.vip
+      - '<gray>A welcome title for every new arrival.</gray>'
+    unlock-hint: 'Available to all players by default.'
+    permission: chadtag.tag.settler
+    attributes: {}
+
+  campfire:
+    enabled: true
+    position: suffix
+    name: Campfire
+    category: starter
+    order: 20
+    display: '<gold>[Campfire]</gold>'
+    icon: CAMPFIRE
+    description:
+      - '<gray>A warm glow beside your name.</gray>'
+    unlock-hint: 'Available to all players by default.'
+    permission: chadtag.tag.campfire
     attributes: {}
 
   wind_walker:
     enabled: true
     position: prefix
-    name: 疾风旅者
+    name: Wind Walker
     category: exploration
     order: 10
-    display: '<aqua>[疾风旅者]</aqua>'
+    display: '<aqua>[Wind Walker]</aqua>'
     icon: FEATHER
     description:
-      - '<gray>追逐远方的风。</gray>'
-    unlock-hint: '示例称号：由管理员发放。'
+      - '<gray>A small movement speed bonus for long journeys.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
     permission: ''
     attributes:
       'minecraft:movement_speed':
-        # flat: fixed points; base_percent: bare base; total_percent: after equipment.
-        # Percent values are written as 5 for 5%, not 0.05.
         mode: total_percent
         value: 5
 
-  star:
+  trail_scout:
     enabled: true
-    position: suffix
-    name: 星光
-    display: '<yellow>[⭐]</yellow>'
-    icon: NETHER_STAR
+    position: prefix
+    name: Trail Scout
+    category: exploration
+    order: 20
+    display: '<green>[Trail Scout]</green>'
+    icon: COMPASS
     description:
-      - '<gray>在名字后方点缀一颗星星。</gray>'
-    unlock-hint: '示例称号：由管理员发放。'
+      - '<gray>A little more jump strength and a longer safe fall distance.</gray>'
+    unlock-hint: 'A suggested reward for a server exploration challenge.'
     permission: ''
-    attributes: {}
+    attributes:
+      'minecraft:jump_strength':
+        mode: base_percent
+        value: 5
+      'minecraft:safe_fall_distance':
+        mode: flat
+        value: 1
 
   light_feather:
     enabled: true
     position: suffix
-    name: 轻盈之羽
+    name: Light Feather
     category: exploration
-    order: 20
-    display: '<white>[轻盈之羽]</white>'
+    order: 30
+    display: '<white>[Light Feather]</white>'
     icon: PHANTOM_MEMBRANE
     description:
-      - '<gray>轻盈如羽，步履不停。</gray>'
-    unlock-hint: '示例称号：由管理员发放。'
+      - '<gray>A light step and a small movement speed bonus.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
     permission: ''
     attributes:
       'minecraft:movement_speed':
         mode: total_percent
         value: 5
+
+  surefooted:
+    enabled: true
+    position: suffix
+    name: Surefooted
+    category: exploration
+    order: 40
+    display: '<dark_green>[Surefooted]</dark_green>'
+    icon: LEATHER_BOOTS
+    description:
+      - '<gray>A slightly longer safe fall distance and less fall damage.</gray>'
+    unlock-hint: 'A suggested reward for a parkour or mountain expedition.'
+    permission: ''
+    attributes:
+      'minecraft:safe_fall_distance':
+        mode: flat
+        value: 0.5
+      'minecraft:fall_damage_multiplier':
+        mode: total_percent
+        value: -10
+
+  night_rover:
+    enabled: true
+    position: suffix
+    name: Night Rover
+    category: exploration
+    order: 50
+    display: '<dark_purple>[Night Rover]</dark_purple>'
+    icon: SOUL_TORCH
+    description:
+      - '<gray>Move a little faster while sneaking.</gray>'
+    unlock-hint: 'A suggested reward for a cave exploration event.'
+    permission: ''
+    attributes:
+      'minecraft:sneaking_speed':
+        mode: base_percent
+        value: 10
+
+  quarry_hand:
+    enabled: true
+    position: prefix
+    name: Quarry Hand
+    category: workshop
+    order: 10
+    display: '<gray>[Quarry Hand]</gray>'
+    icon: IRON_PICKAXE
+    description:
+      - '<gray>A modest increase to block breaking speed.</gray>'
+    unlock-hint: 'A suggested reward for a mining challenge.'
+    permission: ''
+    attributes:
+      'minecraft:block_break_speed':
+        mode: total_percent
+        value: 4
+
+  scaffoldwright:
+    enabled: true
+    position: prefix
+    name: Scaffoldwright
+    category: workshop
+    order: 20
+    display: '<yellow>[Scaffoldwright]</yellow>'
+    icon: SCAFFOLDING
+    description:
+      - '<gray>Move a little faster while sneaking along a build.</gray>'
+    unlock-hint: 'A suggested reward for a building event.'
+    permission: ''
+    attributes:
+      'minecraft:sneaking_speed':
+        mode: base_percent
+        value: 10
+
+  well_sharpened:
+    enabled: true
+    position: suffix
+    name: Well Sharpened
+    category: workshop
+    order: 30
+    display: '<gold>[Well Sharpened]</gold>'
+    icon: GRINDSTONE
+    description:
+      - '<gray>A small mining efficiency bonus when using the correct tool.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
+    permission: ''
+    attributes:
+      'minecraft:mining_efficiency':
+        mode: flat
+        value: 0.35
+
+  deep_diver:
+    enabled: true
+    position: prefix
+    name: Deep Diver
+    category: waterways
+    order: 10
+    display: '<dark_aqua>[Deep Diver]</dark_aqua>'
+    icon: TURTLE_HELMET
+    description:
+      - '<gray>Use less air and mine a little faster underwater.</gray>'
+    unlock-hint: 'A suggested reward for an ocean exploration challenge.'
+    permission: ''
+    attributes:
+      'minecraft:oxygen_bonus':
+        mode: flat
+        value: 0.3
+      'minecraft:submerged_mining_speed':
+        mode: flat
+        value: 0.025
+
+  tide_touched:
+    enabled: true
+    position: suffix
+    name: Tide Touched
+    category: waterways
+    order: 20
+    display: '<aqua>[Tide Touched]</aqua>'
+    icon: PRISMARINE_SHARD
+    description:
+      - '<gray>Improve movement efficiency in water.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
+    permission: ''
+    attributes:
+      'minecraft:water_movement_efficiency':
+        mode: flat
+        value: 0.08
+
+  river_charm:
+    enabled: true
+    position: suffix
+    name: River Charm
+    category: waterways
+    order: 30
+    display: '<blue>[River Charm]</blue>'
+    icon: FISHING_ROD
+    description:
+      - '<gray>A small Luck bonus for loot tables that use the Luck attribute.</gray>'
+    unlock-hint: 'A suggested reward for a server fishing event.'
+    permission: ''
+    attributes:
+      'minecraft:luck':
+        mode: flat
+        value: 0.5
+
+  iron_guard:
+    enabled: true
+    position: prefix
+    name: Iron Guard
+    category: combat
+    order: 10
+    display: '<gray>[Iron Guard]</gray>'
+    icon: SHIELD
+    description:
+      - '<gray>Gain a little armor and resist some knockback.</gray>'
+    unlock-hint: 'A suggested reward for a server combat challenge.'
+    permission: ''
+    attributes:
+      'minecraft:armor':
+        mode: flat
+        value: 1
+      'minecraft:knockback_resistance':
+        mode: flat
+        value: 0.04
+
+  duelist:
+    enabled: true
+    position: prefix
+    name: Duelist
+    category: combat
+    order: 20
+    display: '<red>[Duelist]</red>'
+    icon: IRON_SWORD
+    description:
+      - '<gray>Trade some maximum health for extra attack damage.</gray>'
+    unlock-hint: 'A suggested reward for a duel or combat event.'
+    permission: ''
+    attributes:
+      'minecraft:attack_damage':
+        mode: total_percent
+        value: 3
+      'minecraft:max_health':
+        mode: flat
+        value: -2
+
+  nether_warden:
+    enabled: true
+    position: prefix
+    name: Nether Warden
+    category: combat
+    order: 30
+    display: '<dark_red>[Nether Warden]</dark_red>'
+    icon: BLAZE_ROD
+    description:
+      - '<gray>Gain a little armor toughness and spend less time on fire.</gray>'
+    unlock-hint: 'A suggested reward for a Nether expedition.'
+    permission: ''
+    attributes:
+      'minecraft:armor_toughness':
+        mode: flat
+        value: 0.5
+      'minecraft:burning_time':
+        mode: total_percent
+        value: -10
+
+  stoutheart:
+    enabled: true
+    position: suffix
+    name: Stoutheart
+    category: combat
+    order: 40
+    display: '<light_purple>[Stoutheart]</light_purple>'
+    icon: GOLDEN_APPLE
+    description:
+      - '<gray>Raise your maximum health.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
+    permission: ''
+    attributes:
+      'minecraft:max_health':
+        mode: flat
+        value: 2
+
+  quick_hands:
+    enabled: true
+    position: suffix
+    name: Quick Hands
+    category: combat
+    order: 50
+    display: '<yellow>[Quick Hands]</yellow>'
+    icon: WOODEN_SWORD
+    description:
+      - '<gray>Gain a small attack speed bonus.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
+    permission: ''
+    attributes:
+      'minecraft:attack_speed':
+        mode: total_percent
+        value: 3
+
+  vip:
+    enabled: true
+    position: prefix
+    name: VIP
+    category: vip
+    order: 10
+    display: '<gold>[VIP]</gold>'
+    icon: GOLD_INGOT
+    description:
+      - '<gray>A cosmetic title for VIP players.</gray>'
+    unlock-hint: 'Requires the VIP permission, a grant or a title voucher.'
+    permission: chadtag.tag.vip
+    attributes: {}
+
+  founder:
+    # Example of a seasonal title that staff can enable for an event.
+    enabled: false
+    position: prefix
+    name: Founder
+    category: vip
+    order: 20
+    display: '<dark_aqua><bold>[Founder]</bold></dark_aqua>'
+    icon: BOOK
+    description:
+      - '<gray>A commemorative title for the first days of the server.</gray>'
+    unlock-hint: 'Server staff can enable and award this event title.'
+    permission: ''
+    attributes: {}
+
+  star:
+    enabled: true
+    position: suffix
+    name: Starlight
+    category: vip
+    order: 30
+    display: '<yellow>[Starlight]</yellow>'
+    icon: NETHER_STAR
+    description:
+      - '<gray>A starry accent for the end of your name.</gray>'
+    unlock-hint: 'Earn it from the server team or redeem a title voucher.'
+    permission: ''
+    attributes: {}
+
+  aurora:
+    enabled: true
+    position: suffix
+    name: Aurora
+    category: vip
+    order: 40
+    display: '<gradient:#53d8fb:#b983ff>[Aurora]</gradient>'
+    icon: AMETHYST_SHARD
+    description:
+      - '<gray>A cosmetic gradient inspired by the northern lights.</gray>'
+    unlock-hint: 'Earn it from staff, a title voucher or the Aurora permission.'
+    permission: chadtag.tag.aurora
+    attributes: {}
