@@ -41,6 +41,21 @@ mysql_settings:
   user: "chadtag"
   password: ""
 
+# Shared configuration
+# MariaDB shares tags.yml, name-color, chat-color, attribute-limits and expiry-reminders.
+# Database connection, language, permissions and refresh intervals are configured locally.
+# The highest online priority leads. Ties use each server's persistent ID.
+# A new group or a server with a higher priority than any previous publisher can seed from its local files.
+# After failover, the new leader keeps the last published catalog until staff publish a revision.
+# Edit the leader's tags.yml or the shared sections of config.yml, then run /ctag config publish.
+# Check the current leader with /ctag config status.
+# Separate groups by exact name. Restart after changing these settings.
+config-sync:
+  enabled: true
+  group: "default"
+  priority: 0
+  check-interval-ticks: 100
+
 # Player name colors
 # The name follows the display prefix. fallback applies when that prefix provides no color.
 # Custom mode requires chadtag.namecolor.custom.

@@ -11,7 +11,9 @@ import basementhost.randomchad.model.ChatColorOption;
 import basementhost.randomchad.model.ChatColorSettings;
 import basementhost.randomchad.model.ChatColorStyle;
 import basementhost.randomchad.model.ExpiryReminderSettings;
+import basementhost.randomchad.model.ConfigSyncSettings;
 import basementhost.randomchad.model.StorageSettings;
+import basementhost.randomchad.model.SharedTagConfig.Rules;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.util.ConfigValues;
 import basementhost.randomchad.util.NameColorUtil;
@@ -52,8 +54,24 @@ public final class SettingsLoader {
                 loadChatColors(config),
                 ConfigValues.integer(config, "expiration-check-interval-ticks", 20, 1, 1200),
                 loadExpiryReminders(config),
-                loadStorage(config)
+                loadStorage(config),
+                loadConfigSync(config)
         );
+    }
+
+    private static ConfigSyncSettings loadConfigSync(YamlConfiguration config) {
+        if (!config.contains("config-sync")) {
+            return new ConfigSyncSettings(true, "default", 0, 100);
+        }
+        ConfigurationSection section = config.getConfigurationSection("config-sync");
+        if (section == null || !Set.of("enabled", "group", "priority", "check-interval-ticks")
+                .containsAll(section.getKeys(false))) {
+            throw new IllegalArgumentException("Unknown option in config-sync.");
+        }
+        return new ConfigSyncSettings(ConfigValues.bool(section, "enabled", true),
+                ConfigValues.text(section, "group", "default").trim(),
+                (int) ConfigValues.integer(section, "priority", 0, Integer.MIN_VALUE, Integer.MAX_VALUE),
+                ConfigValues.integer(section, "check-interval-ticks", 100, 20, 1200));
     }
 
     private static StorageSettings loadStorage(YamlConfiguration config) {
@@ -124,7 +142,11 @@ public final class SettingsLoader {
         throw new IllegalArgumentException("mysql_settings.host must be a hostname or IP address.");
     }
 
-    private static ExpiryReminderSettings loadExpiryReminders(YamlConfiguration config) {
+    public static Rules loadSharedRules(ConfigurationSection config) {
+        return new Rules(loadNameColors(config), loadChatColors(config), loadAttributeLimits(config), loadExpiryReminders(config));
+    }
+
+    private static ExpiryReminderSettings loadExpiryReminders(ConfigurationSection config) {
         ExpiryReminderSettings defaults = ExpiryReminderSettings.defaults();
         if (!config.contains("expiry-reminders")) {
             return defaults;
@@ -139,7 +161,7 @@ public final class SettingsLoader {
                 ConfigValues.bool(section, "equipped-only", defaults.equippedOnly()), thresholds);
     }
 
-    private static ChatColorSettings loadChatColors(YamlConfiguration config) {
+    private static ChatColorSettings loadChatColors(ConfigurationSection config) {
         if (!config.contains("chat-color")) {
             return ChatColorSettings.defaults();
         }
@@ -173,7 +195,7 @@ public final class SettingsLoader {
         return new ChatColorSettings(options);
     }
 
-    private static NameColorSettings loadNameColors(YamlConfiguration config) {
+    private static NameColorSettings loadNameColors(ConfigurationSection config) {
         NameColorSettings defaults = NameColorSettings.defaults();
         if (!config.contains("name-color")) {
             return defaults;
@@ -218,11 +240,15 @@ public final class SettingsLoader {
                 events.add(trigger);
             }
         }
+        return new AttributeSettings(mode, refreshTicks, events, loadAttributeLimits(config));
+    }
+
+    private static Map<NamespacedKey, AttributeLimit> loadAttributeLimits(ConfigurationSection config) {
         Map<NamespacedKey, AttributeLimit> limits = new HashMap<>();
         // Older config files receive the same movement cap without being overwritten.
         if (!config.contains("attribute-limits")) {
             limits.put(NamespacedKey.minecraft("movement_speed"), AttributeLimit.movementDefault());
-            return new AttributeSettings(mode, refreshTicks, events, limits);
+            return limits;
         }
         ConfigurationSection section = config.getConfigurationSection("attribute-limits");
         if (section == null) {
@@ -239,7 +265,7 @@ public final class SettingsLoader {
             limits.put(key, new AttributeLimit(limit(entry, "max-increase"), limit(entry, "max-increase-percent"),
                     limit(entry, "max-decrease"), limit(entry, "max-decrease-percent")));
         }
-        return new AttributeSettings(mode, refreshTicks, events, limits);
+        return limits;
     }
 
     private static double limit(ConfigurationSection section, String key) {

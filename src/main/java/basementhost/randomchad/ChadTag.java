@@ -12,6 +12,7 @@ import basementhost.randomchad.hook.PlaceholderApiHook;
 import basementhost.randomchad.manager.AttributeManager;
 import basementhost.randomchad.manager.PlayerTagManager;
 import basementhost.randomchad.manager.TagManager;
+import basementhost.randomchad.manager.TagConfigSync;
 import basementhost.randomchad.manager.GuiManager;
 import basementhost.randomchad.manager.MariaDbProfiles;
 import basementhost.randomchad.manager.PlaceholderManager;
@@ -19,8 +20,12 @@ import basementhost.randomchad.manager.NameColorManager;
 import basementhost.randomchad.manager.ChatColorManager;
 import basementhost.randomchad.manager.VoucherManager;
 import basementhost.randomchad.model.ChadTagSettings;
+import basementhost.randomchad.model.AttributeSettings;
+import basementhost.randomchad.model.ConfigSyncSettings;
 import basementhost.randomchad.model.PlayerTagData;
 import basementhost.randomchad.model.StorageSettings;
+import basementhost.randomchad.model.SharedTagConfig;
+import basementhost.randomchad.model.SharedTagConfig.Rules;
 import basementhost.randomchad.model.TagCatalog;
 import basementhost.randomchad.model.TitleVoucher;
 import basementhost.randomchad.storage.PlayerDataStore;
@@ -52,14 +57,17 @@ public final class ChadTag extends JavaPlugin {
     private ChatColorManager chatColorManager;
     private VoucherManager voucherManager;
     private SqliteStorage sqliteStorage;
+    private TagConfigSync tagConfigSync;
     private Runnable placeholderCleanup;
     private boolean initialized;
     private ChadTagSettings settings;
+    private Rules sharedRules;
     private BukkitTask permissionTask;
     private BukkitTask autosaveTask;
     private BukkitTask attributeTask;
     private BukkitTask expirationTask;
     private BukkitTask sharedProfilesTask;
+    private BukkitTask sharedTagsTask;
 
     @Override
     public void onEnable() {
@@ -104,7 +112,7 @@ public final class ChadTag extends JavaPlugin {
         getComponentLogger().info(languageManager.getMessage("plugin.enabled"));
     }
 
-    private void initializeStorage(StorageSettings storage) throws IOException {
+    private void initializeStorage(StorageSettings storage, ConfigSyncSettings sync) throws IOException {
         Path dataFolder = getDataFolder().toPath();
         RecordStore<PlayerTagData> players = null;
         RecordStore<TitleVoucher> vouchers = null;
@@ -113,6 +121,9 @@ public final class ChadTag extends JavaPlugin {
             Path sqliteSource = storage.importFromSqlite() ? dataFolder.resolve("data.db") : null;
             profiles = new MariaDbProfiles(this, new MariaDbPlayerStore(storage.mariaDb()), sqliteSource);
             playerTagManager = new PlayerTagManager(tagManager, profiles, getLogger());
+            if (sync.enabled()) {
+                tagConfigSync = new TagConfigSync(this, profiles, sync, storage.mariaDb().jdbcUrl());
+            }
             profiles.start().thenRun(() -> getLogger().info("Connected to MariaDB for shared ChadTag profiles."));
         } else if (storage.mode() == StorageSettings.Mode.SQLITE) {
             sqliteStorage = SqliteStorage.open(dataFolder, storage.migrateFromYaml(), getLogger());
@@ -170,6 +181,8 @@ public final class ChadTag extends JavaPlugin {
             chatColorManager.close();
         }
         settings = null;
+        sharedRules = null;
+        tagConfigSync = null;
         getLogger().info("ChadTag disabled.");
     }
 
@@ -178,6 +191,10 @@ public final class ChadTag extends JavaPlugin {
             ChadTagSettings preparedSettings = SettingsLoader.load(new File(getDataFolder(), "config.yml"));
             if (!settings.storage().equals(preparedSettings.storage())) {
                 throw new IllegalArgumentException("Storage settings require a full server restart.");
+            }
+            if ((settings.usesConfigSync() || preparedSettings.usesConfigSync())
+                    && !settings.configSync().equals(preparedSettings.configSync())) {
+                throw new IllegalArgumentException("Configuration sync settings require a full server restart.");
             }
             applyPluginSettings(preparedSettings);
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
@@ -188,7 +205,7 @@ public final class ChadTag extends JavaPlugin {
     }
 
     private void applyPluginSettings(ChadTagSettings preparedSettings) throws IOException, InvalidConfigurationException {
-        TagCatalog preparedTags = tagManager.load(new File(getDataFolder(), "tags.yml"));
+        TagCatalog preparedTags = preparedSettings.usesConfigSync() ? null : tagManager.load(new File(getDataFolder(), "tags.yml"));
         languageManager.load(preparedSettings.language());
         if (!preparedSettings.enabled()) {
             getComponentLogger().warn(languageManager.getMessage("plugin.disabled-by-config"));
@@ -196,17 +213,25 @@ public final class ChadTag extends JavaPlugin {
             return;
         }
         if (playerTagManager == null) {
-            initializeStorage(preparedSettings.storage());
+            initializeStorage(preparedSettings.storage(), preparedSettings.configSync());
+            if (tagConfigSync != null) {
+                SharedTagConfig cached = tagConfigSync.restoreCached();
+                preparedTags = cached.catalog();
+                sharedRules = cached.rules();
+                try {
+                    tagConfigSync.readLocalCandidate();
+                } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
+                    getLogger().log(Level.WARNING, "Local title or gameplay rules are invalid and will not seed shared configuration.", exception);
+                }
+            }
         }
         // Retire open menus only after validation; queued clicks from old inventories cannot execute.
         guiManager.closeAll();
         settings = preparedSettings;
-        tagManager.replaceAll(preparedTags);
-        attributeManager.configure(settings.attributes());
-        nameColorManager.configure(settings.nameColors());
-        playerTagManager.configureNameColors(settings.nameColors());
-        chatColorManager.configure(settings.chatColors());
-        playerTagManager.configureChatColors(settings.chatColors());
+        if (preparedTags != null) {
+            tagManager.replaceAll(preparedTags);
+        }
+        configureGameplay();
         playerTagManager.reconcileOnline();
         playerTagManager.saveDirty();
         attributeManager.refreshOnline();
@@ -215,6 +240,31 @@ public final class ChadTag extends JavaPlugin {
         if (initialized) {
             connectPlaceholders();
         }
+    }
+
+    public void applySharedConfiguration(SharedTagConfig snapshot) {
+        guiManager.closeAll();
+        tagManager.replaceAll(snapshot.catalog());
+        sharedRules = snapshot.rules();
+        configureGameplay();
+        playerTagManager.reconcileOnline();
+        attributeManager.refreshOnline();
+        placeholderManager.rebuildOnline();
+    }
+
+    private void configureGameplay() {
+        AttributeSettings attributes = settings.attributes();
+        if (sharedRules != null) {
+            attributes = new AttributeSettings(attributes.mode(), attributes.refreshTicks(), attributes.events(),
+                    sharedRules.attributeLimits());
+        }
+        attributeManager.configure(attributes);
+        var names = sharedRules == null ? settings.nameColors() : sharedRules.nameColors();
+        var chat = sharedRules == null ? settings.chatColors() : sharedRules.chatColors();
+        nameColorManager.configure(names);
+        playerTagManager.configureNameColors(names);
+        chatColorManager.configure(chat);
+        playerTagManager.configureChatColors(chat);
     }
 
     public void loadPlayer(Player player) {
@@ -249,12 +299,17 @@ public final class ChadTag extends JavaPlugin {
             autosaveTask = getServer().getScheduler().runTaskTimer(this, playerTagManager::saveDirty,
                     settings.autosaveTicks(), settings.autosaveTicks());
         }
+        if (tagConfigSync != null) {
+            sharedTagsTask = getServer().getScheduler().runTaskTimer(this, tagConfigSync::check, 1,
+                    settings.configSync().checkTicks());
+        }
         if (settings.attributes().periodicEnabled()) {
             attributeTask = getServer().getScheduler().runTaskTimer(this, attributeManager::refreshActive,
                     settings.attributes().refreshTicks(), settings.attributes().refreshTicks());
         }
         expirationTask = getServer().getScheduler().runTaskTimer(this,
-                () -> playerTagManager.checkTemporaryGrants(settings.expiryReminders(), languageManager),
+                () -> playerTagManager.checkTemporaryGrants(
+                        sharedRules == null ? settings.expiryReminders() : sharedRules.expiryReminders(), languageManager),
                 settings.expirationCheckTicks(), settings.expirationCheckTicks());
     }
 
@@ -276,6 +331,10 @@ public final class ChadTag extends JavaPlugin {
             sharedProfilesTask.cancel();
             sharedProfilesTask = null;
         }
+        if (sharedTagsTask != null) {
+            sharedTagsTask.cancel();
+            sharedTagsTask = null;
+        }
     }
 
     public LanguageManager getLanguageManager() {
@@ -284,6 +343,10 @@ public final class ChadTag extends JavaPlugin {
 
     public TagManager getTagManager() {
         return tagManager;
+    }
+
+    public TagConfigSync getTagConfigSync() {
+        return tagConfigSync;
     }
 
     public PlayerTagManager getPlayerTagManager() {

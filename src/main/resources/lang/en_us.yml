@@ -73,6 +73,23 @@ time:
     extend: extend
     reset: reset
 
+config-sync:
+  usage: '<gray>/ctag config status | /ctag config publish | /ctag config rollback 2</gray>'
+  disabled: '<yellow>Shared configuration is disabled on this server.</yellow>'
+  local-reloaded: '<green>Local settings and language reloaded. Shared settings stay on the published version.</green>'
+  status: '<gray>Group <white>{group}</white>, priority <white>{priority}</white>, state {state}. Local {server}, leader {leader}. Applied v{applied}, published v{published}.</gray>'
+  role:
+    leader: '<green>leader</green>'
+    follower: '<aqua>follower</aqua>'
+    offline: '<yellow>waiting for database</yellow>'
+  using-cache: '<yellow>Using the cached catalog while waiting for a published revision.</yellow>'
+  waiting: '<yellow>Waiting for the shared configuration.</yellow>'
+  invalid-revision: '<red>Enter a positive configuration version number.</red>'
+  published: '<green>Published shared configuration v{revision}.</green>'
+  unchanged: '<yellow>The same content is already published as v{revision}.</yellow>'
+  not-leader: '<red>The current group leader must publish or roll back shared configuration.</red>'
+  failed: '<red>The configuration operation could not be confirmed. Check the server console.</red>'
+
 command:
   info: '<gold>ChadTag {version}</gold> <gray>| {count} definitions loaded</gray>'
   usage: '<yellow>Use /ctag help to see the commands.</yellow>'

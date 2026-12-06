@@ -10,6 +10,7 @@ import basementhost.randomchad.model.SelectionMode;
 import basementhost.randomchad.model.SelectionSlot;
 import basementhost.randomchad.model.TagDefinition;
 import basementhost.randomchad.model.TagPosition;
+import basementhost.randomchad.storage.MariaDbConfigStore.SyncResult;
 import basementhost.randomchad.util.TimedGrantMath;
 import basementhost.randomchad.util.TimedTagText;
 import net.kyori.adventure.text.Component;
@@ -19,6 +20,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.entity.Player;
 
 import java.io.IOException;
@@ -80,6 +82,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
                 case "revoke" -> revoke(sender, args);
                 case "revoketemp" -> revokeTemporary(sender, args);
                 case "voucher" -> voucher(sender, args);
+                case "config" -> configSync(sender, args);
                 case "reload" -> reload(sender, args);
                 default -> send(sender, "command.usage");
             }
@@ -100,6 +103,7 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
             send(sender, "command.help.admin");
             send(sender, "command.help.temporary");
             send(sender, "voucher.usage");
+            send(sender, "config-sync.usage");
         }
     }
 
@@ -370,7 +374,73 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         admin(sender);
         arity(args, 1, 1);
         boolean success = plugin.reloadPluginSettings();
-        send(sender, !success ? "command.reload-failed" : plugin.isEnabled() ? "command.reload-success" : "plugin.disabled-by-config");
+        if (!success) {
+            send(sender, "command.reload-failed");
+        } else if (!plugin.isEnabled()) {
+            send(sender, "plugin.disabled-by-config");
+        } else {
+            send(sender, plugin.getTagConfigSync() == null ? "command.reload-success" : "config-sync.local-reloaded");
+        }
+    }
+
+    private void configSync(CommandSender sender, String[] args) {
+        admin(sender);
+        var sync = plugin.getTagConfigSync();
+        if (sync == null) {
+            send(sender, "config-sync.disabled");
+            return;
+        }
+        if (args.length == 2 && args[1].equalsIgnoreCase("status")) {
+            var status = sync.status();
+            String state = !status.connected() ? "offline"
+                    : status.serverId().equals(status.leader()) ? "leader" : "follower";
+            sender.sendMessage(lang().getMessage("config-sync.status", Map.of(
+                    "group", status.group(), "priority", Integer.toString(status.priority()),
+                    "server", status.serverId().toString(),
+                    "leader", status.leader() == null ? "-" : status.leader().toString(),
+                    "applied", Long.toString(status.appliedRevision()), "published", Long.toString(status.publishedRevision())),
+                    Map.of("state", localized("config-sync.role." + state))));
+            if (status.appliedRevision() == 0) {
+                send(sender, status.hasCatalog() ? "config-sync.using-cache" : "config-sync.waiting");
+            }
+            return;
+        }
+        if (args.length == 2 && args[1].equalsIgnoreCase("publish")) {
+            try {
+                finish(sender, sync.publishLocal(), result -> publishResult(sender, result), error -> configFailure(sender, error));
+            } catch (IOException | InvalidConfigurationException | IllegalArgumentException exception) {
+                configFailure(sender, exception);
+            }
+            return;
+        }
+        if (args.length == 3 && args[1].equalsIgnoreCase("rollback")) {
+            long revision;
+            try {
+                revision = Long.parseLong(args[2]);
+                if (revision < 1) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException exception) {
+                throw problem("config-sync.invalid-revision");
+            }
+            finish(sender, sync.rollback(revision), result -> publishResult(sender, result), error -> configFailure(sender, error));
+            return;
+        }
+        send(sender, "config-sync.usage");
+    }
+
+    private void publishResult(CommandSender sender, SyncResult result) {
+        switch (result.publishStatus()) {
+            case PUBLISHED -> send(sender, "config-sync.published", Map.of("revision", Long.toString(result.revision())));
+            case UNCHANGED -> send(sender, "config-sync.unchanged", Map.of("revision", Long.toString(result.revision())));
+            case NOT_LEADER -> send(sender, "config-sync.not-leader");
+            case POLL -> { }
+        }
+    }
+
+    private void configFailure(CommandSender sender, Throwable error) {
+        plugin.getLogger().log(Level.WARNING, "ChadTag configuration operation was not confirmed.", error);
+        send(sender, "config-sync.failed");
     }
 
     private void withTarget(CommandSender sender, String value, TargetAction action) throws IOException {
@@ -523,11 +593,13 @@ public final class ChadTagCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             choices.addAll(List.of("help", "gui", "colors", "chatcolors", "list", "view", "status", "attributes", "equip", "clear"));
             if (admin) {
-                choices.addAll(List.of("grant", "granttemp", "revoke", "revoketemp", "voucher", "reload"));
+                choices.addAll(List.of("grant", "granttemp", "revoke", "revoketemp", "voucher", "config", "reload"));
             }
         } else if (args.length >= 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
-            if (admin && sub.equals("voucher")) {
+            if (admin && args.length == 2 && sub.equals("config")) {
+                choices.addAll(List.of("status", "publish", "rollback"));
+            } else if (admin && sub.equals("voucher")) {
                 if (args.length == 2) {
                     choices.add("give");
                 } else if (args[1].equalsIgnoreCase("give")) {

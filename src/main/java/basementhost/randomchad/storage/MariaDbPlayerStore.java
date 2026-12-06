@@ -4,6 +4,9 @@ import basementhost.randomchad.model.PlayerTagData;
 import basementhost.randomchad.model.StorageSettings;
 import basementhost.randomchad.model.TitleVoucher;
 import basementhost.randomchad.storage.SqliteStorage.ImportCounts;
+import basementhost.randomchad.storage.MariaDbConfigStore.Member;
+import basementhost.randomchad.storage.MariaDbConfigStore.Snapshot;
+import basementhost.randomchad.storage.MariaDbConfigStore.SyncResult;
 import basementhost.randomchad.util.TimedGrantMath;
 
 import java.io.IOException;
@@ -21,13 +24,15 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 // One background worker owns this store and its connection.
 public final class MariaDbPlayerStore implements AutoCloseable {
     private static final int BATCH_SIZE = 128;
     private final StorageSettings.MariaDb settings;
     private final Driver driver;
-    private Connection connection;
+    private volatile Connection connection;
+    private MariaDbConfigStore configStore;
 
     public MariaDbPlayerStore(StorageSettings.MariaDb settings) throws IOException {
         this.settings = settings;
@@ -57,6 +62,7 @@ public final class MariaDbPlayerStore implements AutoCloseable {
         if (opened == null) {
             throw new SQLException("The configured JDBC URL was not accepted by the MariaDB driver.");
         }
+        connection = opened;
         try (var statement = opened.createStatement()) {
             statement.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS chadtag_player_profiles (
@@ -80,17 +86,45 @@ public final class MariaDbPlayerStore implements AutoCloseable {
                     """);
         } catch (SQLException exception) {
             try {
-                opened.close();
+                close();
             } catch (SQLException closeFailure) {
                 exception.addSuppressed(closeFailure);
             }
             throw exception;
         }
-        connection = opened;
     }
 
     public Profile load(UUID id) throws SQLException, IOException {
         return load(id, false);
+    }
+
+    public SyncResult synchronizeTags(Member member, long knownRevision, String candidate, boolean publish)
+            throws SQLException, IOException {
+        MariaDbConfigStore store = configStore();
+        return transaction(() -> store.synchronize(member, knownRevision, candidate, publish));
+    }
+
+    public Snapshot loadTagRevision(String group, long revision) throws SQLException {
+        return configStore().readRevision(group, revision);
+    }
+
+    public void leaveConfigGroup(Member member) throws SQLException, IOException {
+        MariaDbConfigStore store = configStore;
+        if (store != null) {
+            transaction(() -> {
+                store.leave(member);
+                return null;
+            });
+        }
+    }
+
+    private MariaDbConfigStore configStore() throws SQLException {
+        if (configStore == null) {
+            MariaDbConfigStore prepared = new MariaDbConfigStore(connection);
+            prepared.createTables();
+            configStore = prepared;
+        }
+        return configStore;
     }
 
     private Profile load(UUID id, boolean forUpdate) throws SQLException, IOException {
@@ -199,6 +233,10 @@ public final class MariaDbPlayerStore implements AutoCloseable {
     }
 
     public ImportCounts importSqlite(Path database) throws SQLException, IOException {
+        return importSqlite(database, () -> false);
+    }
+
+    public ImportCounts importSqlite(Path database, BooleanSupplier stopping) throws SQLException, IOException {
         return transaction(() -> {
             // The marker claims this target and commits only with both sets of records.
             try (var statement = connection.createStatement()) {
@@ -209,18 +247,28 @@ public final class MariaDbPlayerStore implements AutoCloseable {
                 }
                 throw exception;
             }
-            return SqliteStorage.readForImport(database, player -> {
+            ImportCounts imported = SqliteStorage.readForImport(database, player -> {
+                checkImportRunning(stopping);
                 if (!save(0, player)) {
                     throw new IOException("SQLite import conflicts with existing MariaDB player " + player.playerId()
                             + ". Use a separate target database or resolve the conflict before importing.");
                 }
             }, voucher -> {
+                checkImportRunning(stopping);
                 if (!insertVoucher(voucher)) {
                     throw new IOException("SQLite import conflicts with existing MariaDB voucher " + voucher.id()
                             + ". Use a separate target database or resolve the conflict before importing.");
                 }
             });
+            checkImportRunning(stopping);
+            return imported;
         });
+    }
+
+    private static void checkImportRunning(BooleanSupplier stopping) throws IOException {
+        if (stopping.getAsBoolean()) {
+            throw new IOException("SQLite import interrupted by ChadTag shutdown.");
+        }
     }
 
     private <T> T transaction(Transaction<T> operation) throws SQLException, IOException {
@@ -343,10 +391,21 @@ public final class MariaDbPlayerStore implements AutoCloseable {
 
     @Override
     public void close() throws SQLException {
-        if (connection != null) {
-            Connection old = connection;
-            connection = null;
-            old.close();
+        configStore = null;
+        Connection old = connection;
+        if (old != null) {
+            try {
+                old.close();
+            } finally {
+                connection = null;
+            }
+        }
+    }
+
+    public void abortConnection() throws SQLException {
+        Connection active = connection;
+        if (active != null) {
+            active.abort(Runnable::run);
         }
     }
 

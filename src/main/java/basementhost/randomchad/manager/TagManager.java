@@ -34,6 +34,16 @@ public final class TagManager {
     public TagCatalog load(File file) throws IOException, InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.load(file);
+        return loadCatalog(yaml);
+    }
+
+    public TagCatalog load(String source) throws InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(source);
+        return loadCatalog(yaml);
+    }
+
+    public TagCatalog loadCatalog(YamlConfiguration yaml) {
         ConfigValues.integer(yaml, "schema-version", 1, 1, 1);
         Map<String, TagCategory> categories = loadCategories(yaml);
         ConfigurationSection tags = yaml.getConfigurationSection("tags");
@@ -156,6 +166,39 @@ public final class TagManager {
                     BonusMode.parse(ConfigValues.text(entry, "mode", "total_percent")), number.doubleValue()));
         }
         return List.copyOf(result);
+    }
+
+    public YamlConfiguration exportCatalog(TagCatalog catalog) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("schema-version", 1);
+        ConfigurationSection categories = yaml.createSection("categories");
+        for (TagCategory category : catalog.categories().values()) {
+            ConfigurationSection section = categories.createSection(category.id());
+            section.set("name", category.name());
+            section.set("icon", category.icon().name());
+            section.set("order", category.order());
+        }
+        ConfigurationSection tags = yaml.createSection("tags");
+        for (TagDefinition tag : catalog.definitions().values()) {
+            ConfigurationSection section = tags.createSection(tag.id());
+            section.set("enabled", tag.enabled());
+            section.set("position", tag.position().key());
+            section.set("name", tag.name());
+            section.set("category", tag.category());
+            section.set("order", tag.order());
+            section.set("display", tag.display());
+            section.set("icon", tag.icon().name());
+            section.set("description", tag.description());
+            section.set("unlock-hint", tag.unlockHint());
+            section.set("permission", tag.permission());
+            ConfigurationSection attributes = section.createSection("attributes");
+            for (AttributeBonus bonus : tag.attributes()) {
+                ConfigurationSection entry = attributes.createSection(bonus.attribute().asString());
+                entry.set("mode", bonus.mode().key());
+                entry.set("value", bonus.value());
+            }
+        }
+        return yaml;
     }
 
     public void replaceAll(TagCatalog loaded) {

@@ -73,6 +73,23 @@ time:
     extend: 累加
     reset: 重置
 
+config-sync:
+  usage: '<gray>/ctag config status | /ctag config publish | /ctag config rollback 2</gray>'
+  disabled: '<yellow>本服未启用配置同步。</yellow>'
+  local-reloaded: '<green>已重载本服设置和语言，共享设置继续使用已发布版本。</green>'
+  status: '<gray>组 <white>{group}</white>，优先级 <white>{priority}</white>，状态 {state}。本服 {server}，基准服 {leader}。已应用 v{applied}，已发布 v{published}。</gray>'
+  role:
+    leader: '<green>基准服</green>'
+    follower: '<aqua>跟随服</aqua>'
+    offline: '<yellow>等待数据库</yellow>'
+  using-cache: '<yellow>当前使用本地缓存，正在等待数据库版本。</yellow>'
+  waiting: '<yellow>正在等待共享配置。</yellow>'
+  invalid-revision: '<red>请输入大于零的配置版本号。</red>'
+  published: '<green>已发布共享配置 v{revision}。</green>'
+  unchanged: '<yellow>这份配置已是当前发布版本 v{revision}。</yellow>'
+  not-leader: '<red>只有本组当前的基准服可以发布或回滚共享配置。</red>'
+  failed: '<red>配置操作未能确认，请查看服务器控制台。</red>'
+
 command:
   info: '<gold>ChadTag {version}</gold> <gray>| 已加载 {count} 个称号定义</gray>'
   usage: '<yellow>输入 /ctag help 查看指令用法。</yellow>'
